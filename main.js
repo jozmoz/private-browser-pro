@@ -1363,8 +1363,6 @@ const PRIVATE_FLAGS = [
   '--disable-search-engine-choice-screen',
   '--disable-features=msImplicitSignIn,msAccountManagement,msTokenBroker,msSingleSignOn,msEdgePasswordManager,msEdgeFre,msSmartScreenProtection,msHubs,msPersonalizeWebExperience,Translate,OptimizationHints,MediaRouter,ChromeWhatsNewUI,AutofillServerCommunication,InterestFeedContentSuggestions,WebRtcHideLocalIpsWithMdns',
   '--edge-skip-first-run-experience',
-  '--disable-account-consistency',
-  '--disable-signin-scoped-device-id',
   '--disable-gcm',
   '--disable-default-apps',
   '--disable-extensions-file-access-check',
@@ -2170,9 +2168,7 @@ async function launchProfile(profile) {
         using_default_avatar: false,
         default_content_setting_values: Object.assign({}, existingPref.profile && existingPref.profile.default_content_setting_values, { geolocation: 2 })
       }),
-      signin: { allowed: false },
-      account_manager: { enable_account_manager: false },
-      sync: { has_setup_completed: false },
+
       edge: { fre: { has_user_seen_fre: true } },
       browser: {
         has_seen_welcome_page: true,
@@ -2196,8 +2192,6 @@ async function launchProfile(profile) {
     }
     const hasProxy = !!(profile.proxy && profile.proxy.enabled && profile.proxy.host && profile.proxy.port);
     const mergedLocalState = Object.assign({}, existingLocalState, {
-      signin: { allowed: false },
-      account_manager: { enable_account_manager: false },
       dns_over_https: hasProxy ? { mode: 'off' } : { mode: 'automatic' }
     });
     fs.writeFileSync(localStatePath, JSON.stringify(mergedLocalState), 'utf8');
@@ -2249,9 +2243,6 @@ async function launchProfile(profile) {
   let child;
   try {
     const spawnEnv = Object.assign({}, process.env, {
-      GOOGLE_API_KEY: 'no',
-      GOOGLE_DEFAULT_CLIENT_ID: 'no',
-      GOOGLE_DEFAULT_CLIENT_SECRET: 'no',
       TZ: resolvedTz
     });
     delete spawnEnv.HTTP_PROXY;
