@@ -425,7 +425,9 @@
     var str = dict[k] || I18N.fa[k] || k;
     if (vars && typeof vars === 'object') {
       for (var p in vars) {
-        str = str.replace(new RegExp('\\{' + p + '\\}', 'g'), vars[p]);
+        // Split/join instead of regex replace: avoids regex-injection via the
+        // key name AND '$&'-style replacement-pattern injection via the value.
+        str = str.split('{' + p + '}').join(String(vars[p]));
       }
     }
     return str;
@@ -593,8 +595,20 @@
     showOverlay(overlay);
     setTimeout(function () { try { yesBtn.focus(); } catch (_) {} }, 30);
 
+    // Re-entrancy guard: opening a second confirm while one is open resolves
+    // the previous one as "cancelled" — otherwise both dialogs' listeners
+    // stay attached and one click resolves both (e.g. double delete/wipe).
+    if (state._confirmOpen) {
+      try { state._confirmCancelPrev(); } catch (_) {}
+    }
+
     return new Promise(function (resolve) {
+      var settled = false;
       function cleanup(result) {
+        if (settled) return;
+        settled = true;
+        state._confirmOpen = false;
+        state._confirmCancelPrev = null;
         hideOverlay(overlay);
         yesBtn.removeEventListener('click', onYes);
         noBtn.removeEventListener('click', onNo);
@@ -606,7 +620,10 @@
       function onYes() { cleanup({ confirmed: true }); }
       function onNo() { cleanup({ confirmed: false }); }
       function onOverlay(e) { if (e.target === overlay) cleanup({ confirmed: false }); }
-      function onKey(e) { if (e.key === 'Escape') cleanup({ confirmed: false }); }
+      function onKey(e) { if (e.key === 'Escape') { e.stopPropagation(); cleanup({ confirmed: false }); } }
+
+      state._confirmOpen = true;
+      state._confirmCancelPrev = function () { cleanup({ confirmed: false }); };
 
       yesBtn.addEventListener('click', onYes);
       noBtn.addEventListener('click', onNo);
@@ -761,28 +778,32 @@
         }
         if (res.timezone) {
           var tzSelect = $('fpTimezone');
-          var exists = false;
-          for (var i = 0; i < tzSelect.options.length; i++) {
-            if (tzSelect.options[i].value === res.timezone) {
-              exists = true;
-              break;
+          if (tzSelect) {
+            var exists = false;
+            for (var i = 0; i < tzSelect.options.length; i++) {
+              if (tzSelect.options[i].value === res.timezone) {
+                exists = true;
+                break;
+              }
             }
+            if (!exists) {
+              var opt = document.createElement('option');
+              opt.value = res.timezone;
+              opt.textContent = res.timezone + ' (' + (res.city || res.country || '') + ')';
+              tzSelect.appendChild(opt);
+            }
+            tzSelect.value = res.timezone;
           }
-          if (!exists) {
-            var opt = document.createElement('option');
-            opt.value = res.timezone;
-            opt.textContent = res.timezone + ' (' + (res.city || res.country || '') + ')';
-            tzSelect.appendChild(opt);
-          }
-          tzSelect.value = res.timezone;
         }
         if (res.countryCode) {
           var langSelect = $('fpLanguage');
-          if (res.countryCode === 'TR') langSelect.value = 'tr-TR';
-          else if (res.countryCode === 'IR') langSelect.value = 'fa-IR';
-          else if (res.countryCode === 'DE') langSelect.value = 'de-DE';
-          else if (res.countryCode === 'FR') langSelect.value = 'fr-FR';
-          else langSelect.value = 'en-US';
+          if (langSelect) {
+            if (res.countryCode === 'TR') langSelect.value = 'tr-TR';
+            else if (res.countryCode === 'IR') langSelect.value = 'fa-IR';
+            else if (res.countryCode === 'DE') langSelect.value = 'de-DE';
+            else if (res.countryCode === 'FR') langSelect.value = 'fr-FR';
+            else langSelect.value = 'en-US';
+          }
         }
         toast('منطقه زمانی با آی‌پی (' + res.ip + ' - ' + (res.city || '') + ' ' + (res.country || '') + ') هماهنگ شد.', 'success');
       })
@@ -917,10 +938,23 @@
     $('fpResolution').value = $('fpResolution').querySelector('option[value="' + curRes + '"]') ? curRes : '1920x1080';
 
     var curGpuKey = 'nvidia-rtx4070';
+    var gpuMatched = false;
+    // Pass 1: exact model/renderer match — a vendor-only match must not win
+    // over the real GPU, otherwise editing+saving silently swaps the GPU.
     for (var k in GPU_MAP) {
-      if (GPU_MAP[k].vendor === fp.webglVendor || GPU_MAP[k].name === fp.webglGpuName) {
+      if (GPU_MAP[k].name === fp.webglGpuName || (fp.webglRenderer && GPU_MAP[k].renderer === fp.webglRenderer)) {
         curGpuKey = k;
+        gpuMatched = true;
         break;
+      }
+    }
+    // Pass 2: vendor fallback only when nothing exact matched
+    if (!gpuMatched) {
+      for (var k2 in GPU_MAP) {
+        if (GPU_MAP[k2].vendor === fp.webglVendor) {
+          curGpuKey = k2;
+          break;
+        }
       }
     }
     $('fpGpu').value = curGpuKey;
@@ -984,6 +1018,9 @@
   function normalizeStartupUrl(raw) {
     var u = String(raw || '').trim();
     if (!u) return '';
+    // Reject scheme-like input (e.g. "javascript:alert(1)") before prefixing,
+    // so it can never become a bogus "https://javascript:..." URL.
+    if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(u) && !/^https?:\/\//i.test(u)) return '';
     if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
     return u;
   }
@@ -1237,6 +1274,11 @@
       listEl.innerHTML = '';
       state.selectedTag = null;
       return;
+    }
+    // Drop a stale selection: if the selected tag no longer exists on any
+    // profile, reset it so the grid isn't silently filtered to empty.
+    if (state.selectedTag && tagCounts[state.selectedTag] == null) {
+      state.selectedTag = null;
     }
 
     bar.hidden = false;
@@ -1674,10 +1716,17 @@
           return loadProfiles();
         }
         if (res && res.error === 'NO_BROWSER') {
-          toast(currentLang === 'en' ? 'Dedicated browser engine is required. Please download it first.' : 'دانلود موتور مرورگر اجباری است. ابتدا آن را دانلود نمایید.', 'error');
+          // Inform only — never start a multi-hundred-MB engine download the
+          // user did not ask for. The Download button is visible in the UI.
+          toast(currentLang === 'en' ? 'Dedicated browser engine is required. Please download it first from the header.' : 'دانلود موتور مرورگر اجباری است. ابتدا آن را از بخش بالای صفحه دانلود نمایید.', 'error');
           renderProfiles();
           refreshChromiumStatus();
-          handleDownloadChromium();
+          return;
+        }
+        if (res && res.error === 'ALREADY_RUNNING') {
+          toast(currentLang === 'en' ? 'This profile is already running.' : 'این مرورگر در حال حاضر در حال اجرا است.', 'error');
+          renderProfiles();
+          refreshActiveWindows();
           return;
         }
         renderProfiles();
@@ -1703,6 +1752,7 @@
       })
       .catch(function (err) {
         delete state.stopping[id];
+        renderProfiles(); // release the "Stopping…" disabled button state
         toast('خطا در توقف مرورگر: ' + errMsg(err), 'error');
       });
   }
@@ -1716,6 +1766,7 @@
           toast('هویت دیجیتال تصادفی جدید با موفقیت اعمال شد.', 'success');
           return loadProfiles();
         }
+        toast(currentLang === 'en' ? 'Randomization failed.' : 'تغییر هویت ناموفق بود.', 'error');
       })
       .catch(function (err) {
         toast('خطا در تغییر هویت: ' + errMsg(err), 'error');
@@ -1798,6 +1849,7 @@
           toast('مرورگر با هویت و اثرانگشت تصادفی جدید با موفقیت تکثیر شد.', 'success');
           return loadProfiles();
         }
+        toast(currentLang === 'en' ? 'Clone failed (profile missing or limit reached).' : 'تکثیر ناموفق بود (مرورگر یافت نشد یا به سقف تعداد رسیده‌اید).', 'error');
       })
       .catch(function (err) {
         toast('خطا در تکثیر مرورگر: ' + errMsg(err), 'error');
@@ -1889,10 +1941,16 @@
   function saveProxiesList() {
     var a = api();
     if (!a || typeof a.saveProxies !== 'function') return Promise.resolve(false);
-    return a.saveProxies(state.proxies).then(function () {
+    return a.saveProxies(state.proxies).then(function (ok) {
+      if (ok === false) {
+        toast(currentLang === 'en' ? 'Failed to save proxy list.' : 'ذخیره فهرست پروکسی‌ها ناموفق بود.', 'error');
+      }
       updateProxyCounters();
       populateProfileProxyPicker();
-      return true;
+      return ok !== false;
+    }).catch(function (err) {
+      toast((currentLang === 'en' ? 'Error saving proxies: ' : 'خطا در ذخیره پروکسی‌ها: ') + errMsg(err), 'error');
+      return false;
     });
   }
 
@@ -2016,7 +2074,16 @@
     proxy.status = 'testing';
     renderProxyRow(proxy);
 
-    return a.testProxyItem(proxy).then(function (res) {
+    // Watchdog: if the main process never answers, don't wedge the batch
+    // queue forever — settle as a failed test after 25s.
+    var testPromise = a.testProxyItem(proxy);
+    var timeoutPromise = new Promise(function (resolve) {
+      setTimeout(function () {
+        resolve({ ok: false, error: (currentLang === 'en' ? 'Test timed out.' : 'مهلت تست به پایان رسید.') });
+      }, 25000);
+    });
+
+    return Promise.race([testPromise, timeoutPromise]).then(function (res) {
       if (res && res.ok) {
         proxy.status = 'alive';
         proxy.latencyMs = res.latencyMs;
@@ -2573,6 +2640,8 @@
           if (navigator.clipboard && navigator.clipboard.writeText) {
             navigator.clipboard.writeText(str).then(function () {
               toast(t('proxyCopied'), 'success');
+            }).catch(function () {
+              toast(currentLang === 'en' ? 'Clipboard copy failed.' : 'کپی در حافظه کلیپ‌برد ناموفق بود.', 'error');
             });
           }
         } else if (action === 'delete') {
@@ -2647,6 +2716,9 @@
 
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') {
+        // Confirm dialog has top priority — it registers its own Escape
+        // handler; do not let this global one close the modal underneath it.
+        if (state._confirmOpen) return;
         var prxModal = $('proxyManagerModal');
         if (prxModal && !prxModal.hidden) {
           closeProxyManagerModal();

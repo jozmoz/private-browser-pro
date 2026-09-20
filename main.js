@@ -1059,7 +1059,9 @@ function encryptSecret(plain) {
     return `${ENC_V2_PREFIX}${iv.toString('base64')}:${tag}:${enc}`;
   } catch { }
 
-  return plain;
+  // Fail closed: never persist credentials as silent plaintext.
+  try { console.error('[security] encryptSecret failed; secret was NOT stored'); } catch { }
+  return '';
 }
 
 function decryptSecret(cipherOrPlain) {
@@ -1087,9 +1089,49 @@ function decryptSecret(cipherOrPlain) {
           return dec;
         }
       } catch { }
+      // Unrecoverable enc:v2 payload — treat as missing credential, never echo the blob
+      return '';
     }
   }
+  // undecryptable enc:v1 (safeStorage unavailable/broken) — return empty, not ciphertext
+  if (cipherOrPlain.startsWith(ENC_PREFIX)) return '';
   return cipherOrPlain;
+}
+
+// Set to true while profiles.json is unparseable: any save attempt is refused
+// so a corrupt file is never silently overwritten with an empty/partial list.
+let profilesCorrupt = false;
+let proxiesCorrupt = false;
+
+function writeJsonAtomic(file, data) {
+  const tmp = file + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
+  try {
+    fs.renameSync(tmp, file);
+  } catch (err) {
+    try { fs.rmSync(tmp, { force: true }); } catch { }
+    throw err;
+  }
+}
+
+function restoreLatestBackup(backupPrefix, targetFile) {
+  try {
+    const candidates = fs.readdirSync(DATA_DIR)
+      .filter((n) => n.startsWith(backupPrefix) && n.endsWith('.json'))
+      .sort()
+      .reverse();
+    for (const name of candidates) {
+      try {
+        const raw = fs.readFileSync(path.join(DATA_DIR, name), 'utf8');
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          writeJsonAtomic(targetFile, parsed);
+          return true;
+        }
+      } catch { }
+    }
+  } catch { }
+  return false;
 }
 
 function loadProfiles() {
@@ -1097,13 +1139,15 @@ function loadProfiles() {
   try {
     const parsed = JSON.parse(fs.readFileSync(PROFILES_FILE, 'utf8'));
     if (!Array.isArray(parsed)) return [];
+    profilesCorrupt = false;
     let updated = false;
     for (const p of parsed) {
-      if (!p.fingerprint) {
+      if (!p || typeof p !== 'object' || Array.isArray(p)) continue;
+      if (!p.fingerprint || typeof p.fingerprint !== 'object') {
         p.fingerprint = generateSmartFingerprint();
         updated = true;
       }
-      if (p.proxy && p.proxy.password) {
+      if (p.proxy && typeof p.proxy === 'object' && typeof p.proxy.password === 'string' && p.proxy.password) {
         const decrypted = decryptSecret(p.proxy.password);
         if (decrypted !== p.proxy.password) {
           p.proxy.password = decrypted;
@@ -1112,24 +1156,41 @@ function loadProfiles() {
         }
       }
     }
-    if (updated) saveProfiles(parsed);
+    if (updated && !profilesCorrupt) saveProfiles(parsed);
     return parsed;
   } catch (err) {
     if (err && err.code !== 'ENOENT') {
-      try {
-        if (fs.existsSync(PROFILES_FILE)) {
-          fs.copyFileSync(PROFILES_FILE, path.join(DATA_DIR, `profiles.corrupt-${Date.now()}.json`));
+      // NOTE: only a JSON.parse failure (SyntaxError) marks the file corrupt.
+      // Entries with wrong types (e.g. [null, 42]) load fine — the loop above
+      // skips them — and must NOT trip the corrupt guard or block saving.
+      if (err instanceof SyntaxError) {
+        profilesCorrupt = true;
+        try {
+          if (fs.existsSync(PROFILES_FILE)) {
+            fs.copyFileSync(PROFILES_FILE, path.join(DATA_DIR, `profiles.corrupt-${Date.now()}.json`));
+          }
+        } catch { }
+        // Attempt automatic recovery from the newest intact backup
+        if (restoreLatestBackup('profiles.corrupt-', PROFILES_FILE)) {
+          profilesCorrupt = false;
+          return loadProfiles();
         }
-      } catch { }
+      } else {
+        try { console.error('[data] loadProfiles I/O error:', err && err.message); } catch { }
+      }
     }
     return [];
   }
 }
 
 function saveProfiles(profiles) {
+  if (profilesCorrupt) {
+    try { console.error('[data] profiles.json is corrupt; refusing to overwrite it. A backup exists next to it (profiles.corrupt-*.json).'); } catch { }
+    return false;
+  }
   ensureDataDir();
   const toSave = (Array.isArray(profiles) ? profiles : []).map((p) => {
-    if (!p.proxy || !p.proxy.password) return p;
+    if (!p || !p.proxy || !p.proxy.password) return p;
     return {
       ...p,
       proxy: {
@@ -1138,7 +1199,8 @@ function saveProfiles(profiles) {
       }
     };
   });
-  fs.writeFileSync(PROFILES_FILE, JSON.stringify(toSave, null, 2), 'utf8');
+  writeJsonAtomic(PROFILES_FILE, toSave);
+  return true;
 }
 
 function loadProxies() {
@@ -1147,9 +1209,11 @@ function loadProxies() {
     if (!fs.existsSync(PROXIES_FILE)) return [];
     const parsed = JSON.parse(fs.readFileSync(PROXIES_FILE, 'utf8'));
     if (!Array.isArray(parsed)) return [];
+    proxiesCorrupt = false;
     let updated = false;
     for (const prx of parsed) {
-      if (prx && prx.password) {
+      if (!prx || typeof prx !== 'object' || Array.isArray(prx)) continue;
+      if (typeof prx.password === 'string' && prx.password) {
         const decrypted = decryptSecret(prx.password);
         if (decrypted !== prx.password) {
           prx.password = decrypted;
@@ -1158,30 +1222,44 @@ function loadProxies() {
         }
       }
     }
-    if (updated) saveProxies(parsed);
+    if (updated && !proxiesCorrupt) saveProxies(parsed);
     return parsed;
   } catch (err) {
     if (err && err.code !== 'ENOENT') {
-      try {
-        if (fs.existsSync(PROXIES_FILE)) {
-          fs.copyFileSync(PROXIES_FILE, path.join(DATA_DIR, `proxies.corrupt-${Date.now()}.json`));
+      if (err instanceof SyntaxError) {
+        proxiesCorrupt = true;
+        try {
+          if (fs.existsSync(PROXIES_FILE)) {
+            fs.copyFileSync(PROXIES_FILE, path.join(DATA_DIR, `proxies.corrupt-${Date.now()}.json`));
+          }
+        } catch { }
+        if (restoreLatestBackup('proxies.corrupt-', PROXIES_FILE)) {
+          proxiesCorrupt = false;
+          return loadProxies();
         }
-      } catch { }
+      } else {
+        try { console.error('[data] loadProxies I/O error:', err && err.message); } catch { }
+      }
     }
     return [];
   }
 }
 
 function saveProxies(proxies) {
+  if (proxiesCorrupt) {
+    try { console.error('[data] proxies.json is corrupt; refusing to overwrite it. A backup exists next to it (proxies.corrupt-*.json).'); } catch { }
+    return false;
+  }
   ensureDataDir();
   const toSave = (Array.isArray(proxies) ? proxies : []).map((prx) => {
-    if (!prx || !prx.password) return prx;
+    if (!prx || typeof prx !== 'object' || !prx.password) return prx;
     return {
       ...prx,
       password: encryptSecret(prx.password)
     };
   });
-  fs.writeFileSync(PROXIES_FILE, JSON.stringify(toSave, null, 2), 'utf8');
+  writeJsonAtomic(PROXIES_FILE, toSave);
+  return true;
 }
 
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
@@ -1314,7 +1392,20 @@ function isValidProfileId(id) {
 function isTrustedSender(e) {
   if (!e || !e.sender) return false;
   if (!mainWindow || mainWindow.isDestroyed()) return false;
-  return e.sender === mainWindow.webContents && e.senderFrame === mainWindow.webContents.mainFrame;
+  if (e.sender !== mainWindow.webContents || e.senderFrame !== mainWindow.webContents.mainFrame) return false;
+  // Defense in depth: only the app's own index.html page may use privileged IPC
+  try {
+    const frameUrl = e.senderFrame && e.senderFrame.url;
+    if (!frameUrl) return false;
+    const parsed = new URL(frameUrl);
+    if (parsed.protocol !== 'file:') return false;
+    const expected = path.resolve(__dirname, 'index.html').replace(/\\/g, '/').toLowerCase();
+    const actual = decodeURIComponent(parsed.pathname || '').replace(/^\/([a-zA-Z]:\/)/, '$1').toLowerCase();
+    if (actual !== expected) return false;
+  } catch {
+    return false;
+  }
+  return true;
 }
 
 function isSafeExternalUrl(rawUrl) {
@@ -1405,29 +1496,81 @@ async function safeRmSessionDirAsync(dir, retries = 5, delay = 500) {
  * to the user's SOCKS5 or HTTP proxy. Handles RFC 1928/1929 username/password auth,
  * executes remote DNS resolution on the proxy (anti-DNS leak), and prevents browser auth prompts.
  */
+// Ports the local bridge is allowed to CONNECT to (web traffic only).
+const BRIDGE_ALLOWED_PORTS = new Set([80, 443, 8080, 8443]);
+
+function isAllowedBridgePort(port) {
+  return Number.isInteger(port) && BRIDGE_ALLOWED_PORTS.has(port);
+}
+
 function createProxyBridge(upstream) {
   return new Promise((resolve, reject) => {
+    // Per-launch random credential: only the Chromium instance we spawn knows
+    // it, so other local processes cannot relay through the user's upstream proxy.
+    const bridgeToken = crypto.randomBytes(24).toString('base64');
+    const expectedAuth = 'Basic ' + Buffer.from('bridge:' + bridgeToken).toString('base64');
+
+    // Track every socket so close() can tear down live tunnels too.
+    const sockets = new Set();
+    const track = (s) => {
+      if (!s) return;
+      sockets.add(s);
+      const untrack = () => { sockets.delete(s); };
+      s.on('close', untrack);
+      s.on('error', untrack);
+    };
+
+    const rejectUnauthorized = (socketOrRes) => {
+      try {
+        if (socketOrRes && typeof socketOrRes.writeHead === 'function') {
+          socketOrRes.writeHead(407, { 'Proxy-Authenticate': 'Basic realm="bridge"' });
+          socketOrRes.end();
+        } else if (socketOrRes && typeof socketOrRes.end === 'function') {
+          socketOrRes.write('HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm="bridge"\r\n\r\n');
+          socketOrRes.end();
+        }
+      } catch { }
+    };
+
     const server = http.createServer((req, res) => {
+      track(req.socket);
       if (!req.socket || !isLocalAddress(req.socket.remoteAddress)) {
         if (req.socket) req.socket.destroy();
         return;
       }
+      if (req.headers['proxy-authorization'] !== expectedAuth) {
+        return rejectUnauthorized(res);
+      }
       if (upstream.type === 'socks5') {
-        handleBridgeSocks5Http(req, res, upstream);
+        handleBridgeSocks5Http(req, res, upstream, track);
       } else {
         handleBridgeHttpDirect(req, res, upstream);
       }
     });
 
     server.on('connect', (req, clientSocket, head) => {
+      track(clientSocket);
       if (!clientSocket || !isLocalAddress(clientSocket.remoteAddress)) {
         if (clientSocket) clientSocket.destroy();
         return;
       }
+      if (req.headers['proxy-authorization'] !== expectedAuth) {
+        return rejectUnauthorized(clientSocket);
+      }
+      // Restrict tunnel destinations to web ports only
+      const colonIdx = (req.url || '').lastIndexOf(':');
+      const reqPort = colonIdx !== -1 ? parseInt(req.url.slice(colonIdx + 1), 10) : 443;
+      if (!isAllowedBridgePort(reqPort)) {
+        try {
+          clientSocket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+          clientSocket.end();
+        } catch { }
+        return;
+      }
       if (upstream.type === 'socks5') {
-        handleBridgeSocks5Connect(req, clientSocket, head, upstream);
+        handleBridgeSocks5Connect(req, clientSocket, head, upstream, track);
       } else {
-        handleBridgeHttpConnect(req, clientSocket, head, upstream);
+        handleBridgeHttpConnect(req, clientSocket, head, upstream, track);
       }
     });
 
@@ -1436,8 +1579,13 @@ function createProxyBridge(upstream) {
       resolve({
         server,
         port,
+        token: bridgeToken,
         close: () => {
           try { server.close(); } catch { }
+          for (const s of sockets) {
+            try { s.destroy(); } catch { }
+          }
+          sockets.clear();
         }
       });
     });
@@ -1534,7 +1682,7 @@ function sendBridgeSocks5Connect(socket, host, port) {
   }
 }
 
-function handleBridgeSocks5Connect(req, clientSocket, head, upstream) {
+function handleBridgeSocks5Connect(req, clientSocket, head, upstream, track) {
   let targetHost = req.url;
   let targetPort = 443;
   const lastColon = req.url.lastIndexOf(':');
@@ -1545,6 +1693,7 @@ function handleBridgeSocks5Connect(req, clientSocket, head, upstream) {
 
   connectBridgeSocks5Tunnel(upstream, targetHost, targetPort)
     .then((tunnelSocket) => {
+      if (track) track(tunnelSocket);
       clientSocket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
       if (head && head.length) tunnelSocket.write(head);
       tunnelSocket.pipe(clientSocket);
@@ -1558,7 +1707,7 @@ function handleBridgeSocks5Connect(req, clientSocket, head, upstream) {
     });
 }
 
-function handleBridgeSocks5Http(req, res, upstream) {
+function handleBridgeSocks5Http(req, res, upstream, track) {
   try {
     const parsed = new URL(req.url);
     const targetHost = parsed.hostname;
@@ -1566,6 +1715,7 @@ function handleBridgeSocks5Http(req, res, upstream) {
 
     connectBridgeSocks5Tunnel(upstream, targetHost, targetPort)
       .then((tunnelSocket) => {
+        if (track) track(tunnelSocket);
         tunnelSocket.write(`${req.method} ${parsed.pathname}${parsed.search} HTTP/1.1\r\n`);
         for (const h in req.headers) {
           if (!/^proxy-/i.test(h)) {
@@ -1587,7 +1737,7 @@ function handleBridgeSocks5Http(req, res, upstream) {
   }
 }
 
-function handleBridgeHttpConnect(req, clientSocket, head, upstream) {
+function handleBridgeHttpConnect(req, clientSocket, head, upstream, track) {
   const upstreamSocket = net.connect(upstream.port, upstream.host, () => {
     let connectReq = `CONNECT ${req.url} HTTP/1.1\r\nHost: ${req.url}\r\n`;
     if (upstream.username && upstream.password) {
@@ -1597,6 +1747,7 @@ function handleBridgeHttpConnect(req, clientSocket, head, upstream) {
     connectReq += 'Proxy-Connection: Keep-Alive\r\n\r\n';
     upstreamSocket.write(connectReq);
   });
+  if (track) track(upstreamSocket);
 
   upstreamSocket.setTimeout(15000);
   upstreamSocket.on('timeout', () => {
@@ -1605,8 +1756,9 @@ function handleBridgeHttpConnect(req, clientSocket, head, upstream) {
   });
 
   upstreamSocket.once('data', (chunk) => {
-    const statusLine = chunk.toString('utf8');
-    if (statusLine.includes('200')) {
+    const statusLine = chunk.toString('utf8', 0, Math.min(chunk.length, 256)).split('\r\n')[0] || '';
+    // Strict status-line parse: only a real 2xx CONNECT response establishes the tunnel
+    if (/^HTTP\/\d(?:\.\d)? 2\d\d(?: |$)/.test(statusLine)) {
       clientSocket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
       if (head && head.length) upstreamSocket.write(head);
       upstreamSocket.pipe(clientSocket);
@@ -1624,6 +1776,9 @@ function handleBridgeHttpConnect(req, clientSocket, head, upstream) {
 
 function handleBridgeHttpDirect(req, res, upstream) {
   const headers = Object.assign({}, req.headers);
+  // Never forward the local bridge credential to the upstream proxy
+  delete headers['proxy-authorization'];
+  delete headers['Proxy-Authorization'];
   if (upstream.username && upstream.password) {
     headers['Proxy-Authorization'] = 'Basic ' + Buffer.from(`${upstream.username}:${upstream.password}`).toString('base64');
   }
@@ -1675,6 +1830,9 @@ async function launchProfile(profile) {
   if (!fs.existsSync(CHROMIUM_EXE)) return { ok: false, error: 'NO_BROWSER' };
   if (!profile || typeof profile !== 'object') return { ok: false, error: 'INVALID_PROFILE' };
   if (!isValidProfileId(profile.id)) return { ok: false, error: 'INVALID_ID' };
+  // Prevent concurrent launches of the same profile: two Chromium instances
+  // sharing one --user-data-dir corrupt the profile's databases.
+  if (runningSnapshot().counts[profile.id] > 0) return { ok: false, error: 'ALREADY_RUNNING' };
   const bin = CHROMIUM_EXE;
 
   const isPersistent = profile.saveData !== false;
@@ -2040,7 +2198,7 @@ async function launchProfile(profile) {
   }
 
   if (bridge) {
-    args.push(`--proxy-server=http://127.0.0.1:${bridge.port}`);
+    args.push(`--proxy-server=http://bridge:${encodeURIComponent(bridge.token)}@127.0.0.1:${bridge.port}`);
   }
 
   if (!isPersistent) {
@@ -2083,22 +2241,31 @@ async function launchProfile(profile) {
 
   running.set(token, { profileId: profile.id, child, dir, isEphemeral: !isPersistent, bridge });
   child.on('error', () => cleanupLaunch(token));
-  child.on('exit', () => cleanupLaunch(token));
+  child.on('exit', () => {
+    // Prevent PID reuse: after exit, the numeric PID may belong to an
+    // unrelated process, so taskkill must never be called with it later.
+    try { child.pid = null; } catch { }
+    cleanupLaunch(token);
+  });
 
   broadcastRunning();
   return { ok: true };
 }
 
 function killTree(child) {
-  if (!child || child.killed) return;
+  if (!child) return;
+  // Never signal a process that already exited: its PID may have been reused
+  // by an unrelated program (taskkill /F on a recycled PID kills innocent trees).
+  const alreadyExited = child.exitCode !== null || child.signalCode !== null;
+  if (alreadyExited) return;
   try {
     if (process.platform === 'win32' && typeof child.pid === 'number' && Number.isInteger(child.pid) && child.pid > 0) {
       try {
-        execFile('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], { timeout: 8000 }, () => { });
+        execFile('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], { timeout: 8000, windowsHide: true }, () => { });
         return;
       } catch { }
     }
-    child.kill();
+    if (!child.killed) child.kill();
   } catch { }
 }
 
@@ -2118,10 +2285,14 @@ function stopProfile(profileId) {
 function stopAllSync() {
   for (const [, rec] of running) {
     try {
-      if (process.platform === 'win32' && rec.child && rec.child.pid) {
-        require('child_process').spawnSync('taskkill.exe', ['/PID', String(rec.child.pid), '/T', '/F'], { timeout: 8000, windowsHide: true });
-      } else if (rec.child) {
-        try { rec.child.kill('SIGKILL'); } catch { try { rec.child.kill(); } catch { } }
+      const child = rec.child;
+      if (!child) continue;
+      // Skip processes that already exited to avoid killing a recycled PID
+      if (child.exitCode !== null || child.signalCode !== null) continue;
+      if (process.platform === 'win32' && typeof child.pid === 'number' && Number.isInteger(child.pid) && child.pid > 0) {
+        spawnSync('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], { timeout: 8000, windowsHide: true });
+      } else {
+        try { child.kill('SIGKILL'); } catch { try { child.kill(); } catch { } }
       }
     } catch { }
   }
@@ -2160,11 +2331,12 @@ function wipeProfile(profileId) {
     if (fs.existsSync(persistentDir)) {
       safeRmSessionDirAsync(persistentDir);
     }
-    // Also clean any temporary session dirs
+    // Also clean any temporary session dirs (exact segment match only —
+    // a prefix like "p1" must NOT match a sibling profile "p1x"'s sessions)
     if (fs.existsSync(SESSIONS_DIR)) {
       const entries = fs.readdirSync(SESSIONS_DIR);
       for (const name of entries) {
-        if (name.includes(`-${profileId}-`)) {
+        if (name.startsWith(`session-${profileId}-`)) {
           safeRmSessionDirAsync(path.join(SESSIONS_DIR, name));
         }
       }
@@ -2198,6 +2370,8 @@ function wipeAllSessions() {
   return true;
 }
 
+const MAX_HTTP_BODY = 2 * 1024 * 1024; // 2 MB cap for JSON/text API responses
+
 function fetchText(url, redirects = 0) {
   return new Promise((resolve, reject) => {
     if (redirects > 5) return reject(new Error('تغییر مسیر بیش از حد'));
@@ -2230,7 +2404,12 @@ function fetchText(url, redirects = 0) {
       }
       let data = '';
       res.setEncoding('utf8');
-      res.on('data', (c) => { data += c; });
+      res.on('data', (c) => {
+        data += c;
+        if (data.length > MAX_HTTP_BODY) {
+          req.destroy(new Error('پاسخ سرور بیش از حد بزرگ است'));
+        }
+      });
       res.on('end', () => resolve(data));
       res.on('error', reject);
     });
@@ -2469,13 +2648,19 @@ function createWindow() {
     }
   });
 
-  // Prevent navigation away from the local app interface
+  // Prevent navigation away from the local app interface — only the app's
+  // own index.html (and about:blank) are allowed, not arbitrary file:// pages.
   win.webContents.on('will-navigate', (event, navigationUrl) => {
     try {
+      if (navigationUrl === 'about:blank') return;
       const parsed = new URL(navigationUrl);
-      if (parsed.protocol !== 'file:' && navigationUrl !== 'about:blank') {
+      if (parsed.protocol !== 'file:') {
         event.preventDefault();
+        return;
       }
+      const expected = path.resolve(__dirname, 'index.html').replace(/\\/g, '/').toLowerCase();
+      const actual = decodeURIComponent(parsed.pathname || '').replace(/^\/([a-zA-Z]:\/)/, '$1').toLowerCase();
+      if (actual !== expected) event.preventDefault();
     } catch {
       event.preventDefault();
     }
@@ -2576,6 +2761,8 @@ if (ipcMain && typeof ipcMain.handle === 'function') {
     if (!isTrustedSender(e)) return null;
     const src = (p && typeof p === 'object') ? p : {};
     const profiles = loadProfiles();
+    // Cap the number of profiles to prevent resource exhaustion of disk/CPU
+    if (profiles.length >= 200) return null;
     const profile = {
       id: 'p' + Date.now().toString(36) + crypto.randomBytes(3).toString('hex'),
       name: cleanName(src.name),
@@ -2627,7 +2814,7 @@ if (ipcMain && typeof ipcMain.handle === 'function') {
       if (fs.existsSync(SESSIONS_DIR)) {
         const entries = fs.readdirSync(SESSIONS_DIR);
         for (const name of entries) {
-          if (name.includes(`-${pid}-`)) safeRmSessionDirAsync(path.join(SESSIONS_DIR, name));
+          if (name.startsWith(`session-${pid}-`)) safeRmSessionDirAsync(path.join(SESSIONS_DIR, name));
         }
       }
       const legacy = path.join(LEGACY_PROFILES_DIR, pid);
@@ -2641,6 +2828,7 @@ if (ipcMain && typeof ipcMain.handle === 'function') {
     const pid = String(id || '');
     if (!isValidProfileId(pid)) return null;
     const profiles = loadProfiles();
+    if (profiles.length >= 200) return null;
     const p = profiles.find((x) => x.id === pid);
     if (!p) return null;
     const clone = {
@@ -2708,7 +2896,10 @@ if (ipcMain && typeof ipcMain.handle === 'function') {
             return done({ country: 'Unknown', countryCode: '', flag: '🌐' });
           }
           let body = '';
-          res.on('data', chunk => body += chunk);
+          res.on('data', chunk => {
+            body += chunk;
+            if (body.length > MAX_HTTP_BODY) req.destroy();
+          });
           res.on('end', () => {
             clearTimeout(timer);
             try {
@@ -2770,7 +2961,10 @@ if (ipcMain && typeof ipcMain.handle === 'function') {
         headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' }
       }, (res) => {
         let body = '';
-        res.on('data', chunk => body += chunk);
+        res.on('data', chunk => {
+          body += chunk;
+          if (body.length > MAX_HTTP_BODY) req.destroy();
+        });
         res.on('end', () => {
           clearTimeout(timer);
           try {
@@ -2888,6 +3082,10 @@ if (ipcMain && typeof ipcMain.handle === 'function') {
               socket.write('GET /?format=json HTTP/1.1\r\nHost: api.ipify.org\r\nUser-Agent: curl/7.68.0\r\nConnection: close\r\n\r\n');
             } else if (stage === 'http') {
               httpBuf += chunk.toString('utf8');
+              if (httpBuf.length > 65536) { // cap abuse from malicious proxies
+                socket.destroy();
+                return finish({ ok: false, error: 'پاسخ پروکسی بیش از حد بزرگ است.' });
+              }
               const idx = httpBuf.indexOf('{');
               const endIdx = httpBuf.lastIndexOf('}');
               if (idx !== -1 && endIdx > idx) {
@@ -2967,7 +3165,10 @@ if (ipcMain && typeof ipcMain.handle === 'function') {
             return finish({ ok: false, error: 'خطای سرور پروکسی در دسترسی به اینترنت (کد ' + res.statusCode + ')' });
           }
           let body = '';
-          res.on('data', chunk => body += chunk);
+          res.on('data', chunk => {
+            body += chunk;
+            if (body.length > 65536) req.destroy(); // an IP echo is a few bytes; cap abuse
+          });
           res.on('end', async () => {
             const latency = Date.now() - start;
             let extIp = host;
@@ -2997,8 +3198,21 @@ if (ipcMain && typeof ipcMain.handle === 'function') {
     }
   }
 
+  // Rate-limit proxy testing: it makes outbound connections, so a runaway or
+  // compromised renderer must not turn it into a port-scanner / traffic pump.
+  const proxyTestTimestamps = [];
+  const PROXY_TEST_LIMIT = 30; // max tests per rolling minute
+  function proxyTestRateLimited() {
+    const now = Date.now();
+    while (proxyTestTimestamps.length && now - proxyTestTimestamps[0] > 60000) proxyTestTimestamps.shift();
+    if (proxyTestTimestamps.length >= PROXY_TEST_LIMIT) return true;
+    proxyTestTimestamps.push(now);
+    return false;
+  }
+
   ipcMain.handle('proxy:test', async (e, proxyConfig) => {
     if (!isTrustedSender(e)) return { ok: false, error: 'UNAUTHORIZED' };
+    if (proxyTestRateLimited()) return { ok: false, error: 'تعداد تست‌های متوالی بیش از حد مجاز است. کمی صبر کنید.' };
     const p = cleanProxy(proxyConfig);
     if (!p) return { ok: false, error: 'مشخصات پروکسی ناقص است (آدرس یا پورت خالی است).' };
     return testProxyConnection(p);
@@ -3019,6 +3233,7 @@ if (ipcMain && typeof ipcMain.handle === 'function') {
 
   ipcMain.handle('proxies:test', async (e, proxyConfig) => {
     if (!isTrustedSender(e)) return { ok: false, error: 'UNAUTHORIZED' };
+    if (proxyTestRateLimited()) return { ok: false, error: 'تعداد تست‌های متوالی بیش از حد مجاز است. کمی صبر کنید.' };
     const p = cleanProxy(proxyConfig);
     if (!p) return { ok: false, error: 'مشخصات پروکسی ناقص است (آدرس یا پورت خالی است).' };
     return testProxyConnection(p);
@@ -3127,7 +3342,10 @@ if (ipcMain && typeof ipcMain.handle === 'function') {
             return onFail(new Error(`HTTP ${res.statusCode}`));
           }
           let d = '';
-          res.on('data', (c) => { d += c; });
+          res.on('data', (c) => {
+            d += c;
+            if (d.length > MAX_HTTP_BODY) req.destroy();
+          });
           res.on('end', () => {
             try {
               const info = JSON.parse(d);
