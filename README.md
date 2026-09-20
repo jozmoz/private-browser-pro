@@ -15,15 +15,22 @@
 
 ---
 
-## 📥 Download v2.1.0 (Windows 64-bit)
+## 📥 Download v2.3.0 (Windows 64-bit) — 🛡️ Security Audit & Stability Release
 
 | Package | Type | Direct Download Link |
 | :--- | :--- | :--- |
-| 💿 **Windows Installer (Setup)** | NSIS Setup | [**Download Setup (v2.1.0)**](https://github.com/jozmoz/private-browser-pro/releases/download/v2.1.0/Private.Browser.Pro.Setup.2.1.0.exe) |
-| 🚀 **Standalone Portable** | Portable .exe | [**Download Portable (v2.1.0)**](https://github.com/jozmoz/private-browser-pro/releases/download/v2.1.0/Private.Browser.Pro.2.1.0.portable.exe) |
-| 📦 **GitHub Releases** | All Assets & Notes | [**View Release v2.1.0**](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.1.0) |
+| 💿 **Windows Installer (Setup)** | NSIS Setup | [**Download Setup (v2.3.0)**](https://github.com/jozmoz/private-browser-pro/releases/download/v2.3.0/Private.Browser.Pro.Setup.2.3.0.exe) |
+| 🚀 **Standalone Portable** | Portable .exe | [**Download Portable (v2.3.0)**](https://github.com/jozmoz/private-browser-pro/releases/download/v2.3.0/Private.Browser.Pro.2.3.0.portable.exe) |
+| 📦 **GitHub Releases** | All Assets & Notes | [**View Release v2.3.0**](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.0) |
 
-> Looking for previous builds? [v2.0.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.0.0) and [v1.0.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v1.0.0) are also available.
+> Looking for previous builds? [v2.2.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.2.0), [v2.1.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.1.0), [v2.0.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.0.0) and [v1.0.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v1.0.0) are also available.
+
+### 🔒 Security highlights in v2.3.0
+- **Authenticated local proxy bridge** (per-launch random token, web-port-only CONNECT, no live-tunnel leaks).
+- **Atomic, corruption-proof profile storage** with automatic recovery from the latest intact backup.
+- **PID-reuse guard**, blocked concurrent launches of the same profile, exact-match session cleanup.
+- **Fail-closed secret encryption** and response-size / rate limits against resource exhaustion.
+- **UI fixes:** no double-confirm destructive actions, no silent GPU swap on edit, no unrequested engine download.
 
 ---
 

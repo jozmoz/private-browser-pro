@@ -15,15 +15,22 @@
 
 ---
 
-## 📥 لینک‌های مستقیم دانلود نسخه ۲.۱.۰ (ویندوز ۶۴ بیتی)
+## 📥 لینک‌های مستقیم دانلود نسخه ۲.۳.۰ (ویندوز ۶۴ بیتی) — 🛡️ انتشار امنیتی و پایداری
 
 | نوع پکیج | توضیحات | لینک مستقیم دانلود |
 | :--- | :--- | :--- |
-| 💿 **نسخه نصبی (Setup)** | نصب استاندارد روی ویندوز ۱۰ و ۱۱ | [**دانلود فایل نصبی (Setup v2.1.0)**](https://github.com/jozmoz/private-browser-pro/releases/download/v2.1.0/Private.Browser.Pro.Setup.2.1.0.exe) |
-| 🚀 **نسخه پرتابل (Portable)** | بدون نیاز به نصب (تک‌فایل و قابل حمل) | [**دانلود نسخه پرتابل (Portable v2.1.0)**](https://github.com/jozmoz/private-browser-pro/releases/download/v2.1.0/Private.Browser.Pro.2.1.0.portable.exe) |
-| 📦 **صفحه انتشار ریلیز** | تمامی فایل‌ها و مشخصات نسخه | [**مشاهده انتشار v2.1.0 در گیت‌هاب**](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.1.0) |
+| 💿 **نسخه نصبی (Setup)** | نصب استاندارد روی ویندوز ۱۰ و ۱۱ | [**دانلود فایل نصبی (Setup v2.3.0)**](https://github.com/jozmoz/private-browser-pro/releases/download/v2.3.0/Private.Browser.Pro.Setup.2.3.0.exe) |
+| 🚀 **نسخه پرتابل (Portable)** | بدون نیاز به نصب (تک‌فایل و قابل حمل) | [**دانلود نسخه پرتابل (Portable v2.3.0)**](https://github.com/jozmoz/private-browser-pro/releases/download/v2.3.0/Private.Browser.Pro.2.3.0.portable.exe) |
+| 📦 **صفحه انتشار ریلیز** | تمامی فایل‌ها و مشخصات نسخه | [**مشاهده انتشار v2.3.0 در گیت‌هاب**](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.0) |
 
-> نسخه‌های قبلی را می‌خواهید؟ [v2.0.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.0.0) و [v1.0.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v1.0.0) همچنان در دسترس هستند.
+> نسخه‌های قبلی را می‌خواهید؟ [v2.2.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.2.0)، [v2.1.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.1.0)، [v2.0.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.0.0) و [v1.0.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v1.0.0) همچنان در دسترس هستند.
+
+### 🔒 مهم‌ترین اصلاحات امنیتی نسخه ۲.۳.۰
+- **پل پروکسی محلی احراز هویت‌شده** (توکن تصادفی در هر اجرا، تونل فقط به پورت‌های وب، بدون نشت تونل زنده).
+- **ذخیره‌سازی اتمیک و ضدخرابی پروفایل‌ها** با بازیابی خودکار از آخرین نسخه پشتیبان سالم.
+- **محافظت در برابر PID reuse**، مسدودسازی اجرای همزمان یک پروفایل، و پاک‌سازی دقیق نشست‌ها.
+- **رمزنگاری Fail-Closed** و محدودسازی حجم پاسخ/نرخ درخواست در برابر اتخاذ منابع.
+- **رفع باگ‌های رابط کاربری:** عدم تأیید دوتایی عملیات خطرناک، عدم تعویض سکوت‌آمیز گرافیک، و عدم دانلود ناخواسته موتور.
 
 ---
 
