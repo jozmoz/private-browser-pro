@@ -1394,6 +1394,28 @@ function findChromiumBinary() {
   return null;
 }
 
+// Google blocks account sign-in on unsigned Chromium builds (e.g. Ungoogled
+// Chromium) with "This browser or app may not be secure" — that check is done
+// server-side and cannot be bypassed by UA spoofing. Prefer a Google-signed
+// system browser (Chrome/Edge) for launches; fall back to the downloaded
+// Ungoogled Chromium only when no system browser is available.
+function findGoogleCapableBrowser() {
+  const localAppData = process.env.LOCALAPPDATA || '';
+  const candidates = [
+    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+    'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+    localAppData ? path.join(localAppData, 'Google\\Chrome\\Application\\chrome.exe') : null,
+    'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+    'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe'
+  ];
+  for (const c of candidates) {
+    try {
+      if (c && fs.existsSync(c)) return c;
+    } catch { }
+  }
+  return null;
+}
+
 const running = new Map();
 let mainWindow = null;
 
@@ -1855,13 +1877,14 @@ function cleanupLaunch(token) {
 }
 
 async function launchProfile(profile) {
-  if (!fs.existsSync(CHROMIUM_EXE)) return { ok: false, error: 'NO_BROWSER' };
+  const systemBrowser = findGoogleCapableBrowser();
+  if (!fs.existsSync(CHROMIUM_EXE) && !systemBrowser) return { ok: false, error: 'NO_BROWSER' };
   if (!profile || typeof profile !== 'object') return { ok: false, error: 'INVALID_PROFILE' };
   if (!isValidProfileId(profile.id)) return { ok: false, error: 'INVALID_ID' };
   // Prevent concurrent launches of the same profile: two Chromium instances
   // sharing one --user-data-dir corrupt the profile's databases.
   if (runningSnapshot().counts[profile.id] > 0) return { ok: false, error: 'ALREADY_RUNNING' };
-  const bin = CHROMIUM_EXE;
+  const bin = systemBrowser || CHROMIUM_EXE;
 
   const isPersistent = profile.saveData !== false;
   const token = crypto.randomUUID();
