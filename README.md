@@ -15,17 +15,22 @@
 
 ---
 
-## 📥 Download v2.3.0 (Windows 64-bit) — 🛡️ Security Audit & Stability Release
+## 📥 Download v2.3.1 (Windows 64-bit) — 🛡️ Privacy Hardening + Security Audit
 
 | Package | Type | Direct Download Link |
 | :--- | :--- | :--- |
-| 💿 **Windows Installer (Setup)** | NSIS Setup | [**Download Setup (v2.3.0)**](https://github.com/jozmoz/private-browser-pro/releases/download/v2.3.0/Private.Browser.Pro.Setup.2.3.0.exe) |
-| 🚀 **Standalone Portable** | Portable .exe | [**Download Portable (v2.3.0)**](https://github.com/jozmoz/private-browser-pro/releases/download/v2.3.0/Private.Browser.Pro.2.3.0.portable.exe) |
-| 📦 **GitHub Releases** | All Assets & Notes | [**View Release v2.3.0**](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.0) |
+| 💿 **Windows Installer (Setup)** | NSIS Setup | [**Download Setup (v2.3.1)**](https://github.com/jozmoz/private-browser-pro/releases/download/v2.3.1/Private.Browser.Pro.Setup.2.3.1.exe) |
+| 🚀 **Standalone Portable** | Portable .exe | [**Download Portable (v2.3.1)**](https://github.com/jozmoz/private-browser-pro/releases/download/v2.3.1/Private.Browser.Pro.2.3.1.portable.exe) |
+| 📦 **GitHub Releases** | All Assets & Notes | [**View Release v2.3.1**](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.1) |
 
-> Looking for previous builds? [v2.2.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.2.0), [v2.1.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.1.0), [v2.0.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.0.0) and [v1.0.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v1.0.0) are also available.
+> Looking for previous builds? [v2.3.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.0), [v2.2.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.2.0), [v2.1.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.1.0), [v2.0.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.0.0) and [v1.0.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v1.0.0) are also available.
 
-### 🔒 Security highlights in v2.3.0
+### 🔐 Privacy by design (v2.3.1)
+- **No live data is ever packaged:** the installer/portable build ships only a neutral seed template (`data/profiles.seed.json`); your real profiles and proxy credentials are never embedded in the executable.
+- **Runtime data isolation:** profiles, sessions and credentials are stored only in `%APPDATA%\Private Browser Pro` (installed) or `<portable dir>\data` (portable).
+- **Repository protection:** `data/profiles.json` and `data/proxies.json` are untracked and gitignored, so they can never be committed or pushed by accident.
+
+### 🔒 Security highlights (v2.3.0, included)
 - **Authenticated local proxy bridge** (per-launch random token, web-port-only CONNECT, no live-tunnel leaks).
 - **Atomic, corruption-proof profile storage** with automatic recovery from the latest intact backup.
 - **PID-reuse guard**, blocked concurrent launches of the same profile, exact-match session cleanup.
