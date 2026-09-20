@@ -58,6 +58,35 @@ function ensureDataDir() {
   if (!fs.existsSync(STEALTH_CACHE_DIR)) fs.mkdirSync(STEALTH_CACHE_DIR, { recursive: true });
 }
 
+/* Privacy hardening: the shipped binary only ever carries the demo template
+ * (data/profiles.seed.json). Real user profiles live exclusively in DATA_DIR
+ * (userData / portable dir) and are never read from or written into the package. */
+function findSeedProfilesFile() {
+  const candidates = [
+    path.join(__dirname, 'data', 'profiles.seed.json'),
+    process.resourcesPath ? path.join(process.resourcesPath, 'data', 'profiles.seed.json') : null,
+    process.resourcesPath ? path.join(process.resourcesPath, 'app.asar', 'data', 'profiles.seed.json') : null
+  ];
+  for (const c of candidates) {
+    try { if (c && fs.existsSync(c)) return c; } catch { }
+  }
+  return null;
+}
+
+function ensureSeedProfiles() {
+  try {
+    if (fs.existsSync(PROFILES_FILE)) return;
+    const seedFile = findSeedProfilesFile();
+    if (!seedFile) return;
+    const parsed = JSON.parse(fs.readFileSync(seedFile, 'utf8'));
+    if (!Array.isArray(parsed) || parsed.length === 0) return;
+    ensureDataDir();
+    writeJsonAtomic(PROFILES_FILE, parsed);
+  } catch (err) {
+    try { console.error('[data] failed to seed default profile:', err && err.message); } catch { }
+  }
+}
+
 const UGC_RELEASE_API = 'https://api.github.com/repos/ungoogled-software/ungoogled-chromium-windows/releases/latest';
 const UA_CHROME_VERSION = '151.0.0.0';
 const UA_FULL_VERSION = '151.0.7922.173';
@@ -1136,6 +1165,7 @@ function restoreLatestBackup(backupPrefix, targetFile) {
 
 function loadProfiles() {
   ensureDataDir();
+  ensureSeedProfiles();
   try {
     const parsed = JSON.parse(fs.readFileSync(PROFILES_FILE, 'utf8'));
     if (!Array.isArray(parsed)) return [];

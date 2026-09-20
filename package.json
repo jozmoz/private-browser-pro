@@ -1,6 +1,6 @@
 {
   "name": "private-browser-pro",
-  "version": "2.3.0",
+  "version": "2.3.1",
   "description": "Professional Anti-Detect Browser Manager with isolated fingerprint spoofing, zero-data ephemeral sessions, and proxy tunneling.",
   "main": "main.js",
   "scripts": {
@@ -47,7 +47,7 @@
       "styles.css",
       "assets/**/*",
       "build/**/*",
-      "data/profiles.json",
+      "data/profiles.seed.json",
       "package.json",
       "!workspace/**",
       "!app/**",
