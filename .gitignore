@@ -13,6 +13,15 @@ data/.sessions/
 data/profiles_storage/
 data/.stealth-cache/
 data/profiles.corrupt-*.json
+data/proxies.corrupt-*.json
+
+# Live user data files — NEVER commit or ship these (only the seed template is tracked).
+# Real profiles/proxies live outside the source tree in packaged builds
+# (%APPDATA%\Private Browser Pro or <portable dir>\data).
+data/profiles.json
+data/proxies.json
+data/profiles.json.tmp
+data/proxies.json.tmp
 
 # Logs and runtime traces
 *.log
