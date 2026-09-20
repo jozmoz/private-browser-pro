@@ -15,17 +15,22 @@
 
 ---
 
-## 📥 لینک‌های مستقیم دانلود نسخه ۲.۳.۰ (ویندوز ۶۴ بیتی) — 🛡️ انتشار امنیتی و پایداری
+## 📥 لینک‌های مستقیم دانلود نسخه ۲.۳.۱ (ویندوز ۶۴ بیتی) — 🛡️ سخت‌گیرسازی حریم خصوصی + ممیزی امنیتی
 
 | نوع پکیج | توضیحات | لینک مستقیم دانلود |
 | :--- | :--- | :--- |
-| 💿 **نسخه نصبی (Setup)** | نصب استاندارد روی ویندوز ۱۰ و ۱۱ | [**دانلود فایل نصبی (Setup v2.3.0)**](https://github.com/jozmoz/private-browser-pro/releases/download/v2.3.0/Private.Browser.Pro.Setup.2.3.0.exe) |
-| 🚀 **نسخه پرتابل (Portable)** | بدون نیاز به نصب (تک‌فایل و قابل حمل) | [**دانلود نسخه پرتابل (Portable v2.3.0)**](https://github.com/jozmoz/private-browser-pro/releases/download/v2.3.0/Private.Browser.Pro.2.3.0.portable.exe) |
-| 📦 **صفحه انتشار ریلیز** | تمامی فایل‌ها و مشخصات نسخه | [**مشاهده انتشار v2.3.0 در گیت‌هاب**](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.0) |
+| 💿 **نسخه نصبی (Setup)** | نصب استاندارد روی ویندوز ۱۰ و ۱۱ | [**دانلود فایل نصبی (Setup v2.3.1)**](https://github.com/jozmoz/private-browser-pro/releases/download/v2.3.1/Private.Browser.Pro.Setup.2.3.1.exe) |
+| 🚀 **نسخه پرتابل (Portable)** | بدون نیاز به نصب (تک‌فایل و قابل حمل) | [**دانلود نسخه پرتابل (Portable v2.3.1)**](https://github.com/jozmoz/private-browser-pro/releases/download/v2.3.1/Private.Browser.Pro.2.3.1.portable.exe) |
+| 📦 **صفحه انتشار ریلیز** | تمامی فایل‌ها و مشخصات نسخه | [**مشاهده انتشار v2.3.1 در گیت‌هاب**](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.1) |
 
-> نسخه‌های قبلی را می‌خواهید؟ [v2.2.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.2.0)، [v2.1.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.1.0)، [v2.0.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.0.0) و [v1.0.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v1.0.0) همچنان در دسترس هستند.
+> نسخه‌های قبلی را می‌خواهید؟ [v2.3.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.0)، [v2.2.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.2.0)، [v2.1.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.1.0)، [v2.0.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.0.0) و [v1.0.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v1.0.0) همچنان در دسترس هستند.
 
-### 🔒 مهم‌ترین اصلاحات امنیتی نسخه ۲.۳.۰
+### 🔐 حریم خصوصی به‌صورت پیش‌فرض (نسخه ۲.۳.۱)
+- **هیچ داده زنده‌ای در بسته نیست:** فایل نصبی و پرتابل فقط شامل یک قالب نمونه خنثی (`data/profiles.seed.json`) است؛ پروفایل‌ها و رمزهای پروکسی واقعی شما هرگز داخل فایل اجرایی قرار نمی‌گیرند.
+- **تفکیک مسیر داده‌ها:** پروفایل‌ها، نشست‌ها و اعتبارنامه‌ها فقط در `%APPDATA%\Private Browser Pro` (نسخه نصبی) یا `<portable dir>\data` (نسخه پرتابل) ذخیره می‌شوند.
+- **محافظت از مخزن:** فایل‌های `data/profiles.json` و `data/proxies.json` از ردیابی گیت خارج و در `.gitignore` قرار گرفتند تا هرگز به‌صورت تصادفی کامیت یا push نشوند.
+
+### 🔒 مهم‌ترین اصلاحات امنیتی (نسخه ۲.۳.۰، شامل این نسخه)
 - **پل پروکسی محلی احراز هویت‌شده** (توکن تصادفی در هر اجرا، تونل فقط به پورت‌های وب، بدون نشت تونل زنده).
 - **ذخیره‌سازی اتمیک و ضدخرابی پروفایل‌ها** با بازیابی خودکار از آخرین نسخه پشتیبان سالم.
 - **محافظت در برابر PID reuse**، مسدودسازی اجرای همزمان یک پروفایل، و پاک‌سازی دقیق نشست‌ها.
