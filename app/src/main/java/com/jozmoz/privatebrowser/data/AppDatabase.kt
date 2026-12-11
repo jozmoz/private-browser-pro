@@ -4,12 +4,10 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 
-@Database(entities = [Profile::class], version = 2, exportSchema = false)
+@Database(entities = [Profile::class], version = 3, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun profileDao(): ProfileDao
 
@@ -18,68 +16,95 @@ abstract class AppDatabase : RoomDatabase() {
         private var INSTANCE: AppDatabase? = null
 
         fun getInstance(context: Context): AppDatabase {
+            val appContext = context.applicationContext
             return INSTANCE ?: synchronized(this) {
-                val instance = Room.databaseBuilder(
-                    context.applicationContext,
+                INSTANCE ?: Room.databaseBuilder(
+                    appContext,
                     AppDatabase::class.java,
                     "private_browser_db"
                 )
-                    .addMigrations(MIGRATION_1_2)
-                    .addCallback(MigrationCallback(context.applicationContext))
+                    .addMigrations(MIGRATION_1_2, migration2To3(appContext))
                     .build()
-                INSTANCE = instance
-                instance
+                    .also { INSTANCE = it }
             }
         }
 
         /**
-         * Schema is unchanged (v1 columns retained so old rows read back);
-         * [Profile.proxyUser] / [Profile.proxyPass] are deprecated and must no
-         * longer be written by new code. The version bump records that intent.
+         * Schema is unchanged from v1->v2; [Profile.proxyUser] / [Profile.proxyPass]
+         * are deprecated and cleared deterministically in [migration2To3].
          */
-        val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
+        val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                // No structural change: credentials move out of Room lazily via
-                // MigrationCallback, which copies them into the encrypted store
-                // and then wipes the plaintext columns.
+                // Handled cleanly in migration2To3 when upgrading past v2.
             }
         }
 
-        private class MigrationCallback(private val appContext: Context) : RoomDatabase.Callback() {
-            override fun onOpen(db: SupportSQLiteDatabase) {
-                super.onOpen(db)
-                CoroutineScope(Dispatchers.IO).launch {
-                    runCatching {
-                        val cursor = db.query("SELECT id, proxyUser, proxyPass FROM profiles")
-                        val moved = mutableListOf<String>()
-                        cursor.use {
-                            val idIdx = it.getColumnIndexOrThrow("id")
-                            val userIdx = it.getColumnIndexOrThrow("proxyUser")
-                            val passIdx = it.getColumnIndexOrThrow("proxyPass")
-                            while (it.moveToNext()) {
-                                val id = it.getString(idIdx) ?: continue
-                                val user = it.getString(userIdx) ?: ""
-                                val pass = it.getString(passIdx) ?: ""
-                                if (user.isNotEmpty() || pass.isNotEmpty()) {
-                                    ProxyCredentialStore.saveCredentials(appContext, id, user, pass)
-                                    moved.add(id)
-                                }
+        fun migration2To3(appContext: Context): Migration = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val existingColumns = mutableSetOf<String>()
+                db.query("PRAGMA table_info(profiles)").use { cursor ->
+                    val nameIdx = cursor.getColumnIndex("name")
+                    while (cursor.moveToNext()) {
+                        if (nameIdx >= 0) {
+                            cursor.getString(nameIdx)?.let { existingColumns.add(it) }
+                        }
+                    }
+                }
+
+                if ("groupName" !in existingColumns) {
+                    db.execSQL("ALTER TABLE profiles ADD COLUMN groupName TEXT NOT NULL DEFAULT ''")
+                }
+                if ("status" !in existingColumns) {
+                    db.execSQL("ALTER TABLE profiles ADD COLUMN status TEXT NOT NULL DEFAULT 'ready'")
+                }
+                if ("pinned" !in existingColumns) {
+                    db.execSQL("ALTER TABLE profiles ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
+                }
+                if ("startupUrls" !in existingColumns) {
+                    db.execSQL("ALTER TABLE profiles ADD COLUMN startupUrls TEXT NOT NULL DEFAULT ''")
+                }
+                if ("createdAt" !in existingColumns) {
+                    db.execSQL("ALTER TABLE profiles ADD COLUMN createdAt INTEGER NOT NULL DEFAULT 0")
+                }
+                if ("proxyStatus" !in existingColumns) {
+                    db.execSQL("ALTER TABLE profiles ADD COLUMN proxyStatus TEXT NOT NULL DEFAULT 'untested'")
+                }
+                if ("proxyLatencyMs" !in existingColumns) {
+                    db.execSQL("ALTER TABLE profiles ADD COLUMN proxyLatencyMs INTEGER NOT NULL DEFAULT 0")
+                }
+
+                // Backfill multi-tab startupUrls and createdAt from existing v1/v2 data
+                db.execSQL(
+                    "UPDATE profiles SET startupUrls = startupUrl WHERE startupUrls = '' AND startupUrl != ''"
+                )
+                db.execSQL(
+                    "UPDATE profiles SET createdAt = lastLaunched WHERE createdAt = 0 AND lastLaunched > 0"
+                )
+
+                // Synchronously migrate any remaining plaintext proxy credentials into
+                // AndroidKeyStore-backed ProxyCredentialStore before any DAO query runs.
+                if ("proxyUser" in existingColumns && "proxyPass" in existingColumns) {
+                    val movedIds = mutableListOf<String>()
+                    db.query("SELECT id, proxyUser, proxyPass FROM profiles").use { cursor ->
+                        val idIdx = cursor.getColumnIndex("id")
+                        val userIdx = cursor.getColumnIndex("proxyUser")
+                        val passIdx = cursor.getColumnIndex("proxyPass")
+                        while (cursor.moveToNext()) {
+                            val id = if (idIdx >= 0) cursor.getString(idIdx) else null
+                            if (id.isNullOrBlank()) continue
+                            val user = if (userIdx >= 0) cursor.getString(userIdx).orEmpty() else ""
+                            val pass = if (passIdx >= 0) cursor.getString(passIdx).orEmpty() else ""
+                            if (user.isNotEmpty() || pass.isNotEmpty()) {
+                                ProxyCredentialStore.saveCredentials(appContext, id, user, pass)
+                                movedIds.add(id)
                             }
                         }
-                        if (moved.isNotEmpty()) {
-                            db.beginTransaction()
-                            try {
-                                for (id in moved) {
-                                    db.execSQL(
-                                        "UPDATE profiles SET proxyUser = '', proxyPass = '' WHERE id = ?",
-                                        arrayOf<Any>(id)
-                                    )
-                                }
-                                db.setTransactionSuccessful()
-                            } finally {
-                                db.endTransaction()
-                            }
-                        }
+                    }
+                    for (id in movedIds) {
+                        db.execSQL(
+                            "UPDATE profiles SET proxyUser = '', proxyPass = '' WHERE id = ?",
+                            arrayOf<Any>(id)
+                        )
                     }
                 }
             }

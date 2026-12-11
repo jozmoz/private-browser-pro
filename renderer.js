@@ -1,20 +1,9 @@
 (function () {
   'use strict';
 
-  function escapeHtml(str) {
-    if (str == null) return '';
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#039;');
-  }
-
   var COLORS = ['#4f8cff', '#22c55e', '#f59e0b', '#ef4444', '#a78bfa', '#ec4899', '#14b8a6', '#eab308'];
 
   var GPU_MAP = {
-    // NVIDIA GeForce
     'nvidia-rtx4090': {
       name: 'NVIDIA GeForce RTX 4090',
       vendor: 'Google Inc. (NVIDIA)',
@@ -60,7 +49,6 @@
       vendor: 'Google Inc. (NVIDIA)',
       renderer: 'ANGLE (NVIDIA, NVIDIA GeForce GTX 1660 SUPER Direct3D11 vs_5_0 ps_5_0, D3D11)'
     },
-    // AMD Radeon
     'amd-rx7900xtx': {
       name: 'AMD Radeon RX 7900 XTX',
       vendor: 'Google Inc. (AMD)',
@@ -81,7 +69,6 @@
       vendor: 'Google Inc. (AMD)',
       renderer: 'ANGLE (AMD, AMD Radeon RX 6600 Direct3D11 vs_5_0 ps_5_0, D3D11)'
     },
-    // Intel
     'intel-arc-a770': {
       name: 'Intel(R) Arc(TM) A770 Graphics',
       vendor: 'Google Inc. (Intel)',
@@ -102,7 +89,6 @@
       vendor: 'Google Inc. (Intel)',
       renderer: 'ANGLE (Intel, Intel(R) UHD Graphics 770 Direct3D11 vs_5_0 ps_5_0, D3D11)'
     },
-    // Apple Silicon
     'apple-m3-max': {
       name: 'Apple M3 Max',
       vendor: 'Apple Inc.',
@@ -129,21 +115,48 @@
 
   var I18N = {
     en: {
-      appTitle: 'Private Browser Pro',
-      appSubtitle: 'Dedicated Digital Identity (Anti-Detect) • Zero-Data & Persistent Privacy Engine',
+      appTitle: 'jozmoz',
+      appSubtitle: 'Multi-Profile Anti-Detect Engine • Isolated Identities & Zero-Leak Privacy',
       langToggle: '🌐 فارسی',
-      browserEngine: 'Browser Engine:',
-      execMode: 'Mode:',
-      execZeroData: '🔒 100% Zero-Data Ephemeral',
+      browserEngine: 'Engine:',
+      execMode: 'Isolation:',
+      execZeroData: '🔒 Per-Profile Sandboxed',
       runningCount: 'Active:',
-      wipeAllBtn: '🧹 Clean All Sessions',
+      securityCenterBtn: 'Security Center',
+      btnLockNow: 'Lock',
+      menuBundleExportImport: 'Export / Import .jozmoz',
+      menuAuditLog: 'Activity Audit Log',
+      wipeAllBtn: 'Clean All Sessions',
       dataFolderBtn: 'Data Folder',
-      contactAdminBtn: '💬 Contact Admin',
+      contactAdminBtn: 'Contact Admin',
       contactAdminLink: '💬 Support & Admin: @jozm0z',
       downloadChromiumBtn: 'Download Browser Engine',
-      downloadRequiredBtn: '⬇ Download Browser Engine (Required)',
-      searchPlaceholder: 'Search profile name, tags, or hardware identity...',
-      filterByTag: '🏷️ Filter by Tag:',
+      searchPlaceholder: 'Search profile name, group, tags, proxy, or GPU...',
+      sidebarQuickFilters: 'Quick Views',
+      allProfiles: 'All Profiles',
+      pinnedProfiles: 'Pinned / Favorites',
+      sidebarGroups: 'Groups & Folders',
+      allGroups: 'All Groups',
+      ungrouped: 'Ungrouped',
+      sidebarStatuses: 'Profile Status',
+      statusAll: 'All',
+      statusReady: 'Ready',
+      statusRunning: 'Running',
+      statusReview: 'Review',
+      statusArchived: 'Archived',
+      selectAll: 'Select All',
+      clearSelection: 'Clear',
+      bulkLaunch: 'Launch',
+      bulkStop: 'Stop',
+      bulkAssignProxyOpt: '🌐 Assign Proxy…',
+      bulkProxyRoundRobin: '↻ Round-Robin (Alive Proxies)',
+      bulkProxyClear: '✕ Clear Proxy',
+      bulkSetStatusOpt: '🏷️ Set Status…',
+      bulkGroupPlaceholder: 'Group name...',
+      bulkSetGroupBtn: 'Set Group',
+      bulkDelete: 'Delete',
+      applyBtn: 'Apply',
+      filterByTag: 'Tags',
       all: 'All',
       emptyTitle: 'No browser profiles yet',
       emptyDesc: 'Create your first private profile. Each browser has a dedicated digital identity and preserves your logins & history.',
@@ -151,10 +164,12 @@
       newCardTitle: 'New Profile',
       newCardDesc: 'Create an isolated browser identity',
       noResTitle: 'No profiles found',
-      noResDesc: 'Try searching for another name, tag, or GPU spec.',
-      footerCredit: 'Private Browser Pro | Anti-Detect & Zero-Data',
+      noResDesc: 'Try clearing filters or searching for another name, group, tag, or GPU spec.',
+      resetFiltersBtn: 'Reset Filters',
+      footerCredit: 'jozmoz Pro | Multi-Profile Anti-Detect & Privacy Engine',
       confirm: 'Confirm',
       cancel: 'Cancel',
+      close: 'Close',
       createTitle: 'Create New Profile',
       editTitle: 'Edit Profile',
       saveCreate: 'Create Profile',
@@ -164,6 +179,8 @@
       lastLaunched: 'Last launched',
       deleteTitle: 'Delete Profile',
       deleteMsg: 'Are you sure you want to delete profile "{name}" and its identity?',
+      bulkDeleteTitle: 'Delete Selected Profiles',
+      bulkDeleteMsg: 'Are you sure you want to permanently delete {count} selected profile(s)?',
       wipeTitle: 'Wipe Profile Data',
       wipeMsg: 'Wipe all saved cookies, sessions, and temporary files for "{name}"?',
       wipeAllTitle: 'Wipe All Sessions and Data',
@@ -178,23 +195,32 @@
       randomizeBtn: 'New Identity',
       wipeBtn: 'Wipe',
       deleteBtn: 'Delete',
-      persistentChip: '💾 Persistent Data',
+      cleanCacheShort: 'Clean Cache',
+      clearDataShort: 'Clear Data',
+      btnClearProfileData: 'Clear All Data',
+      persistentChip: '💾 Persistent',
       ephemeralChip: '⚡ Ephemeral',
       engineReady: 'Engine Ready',
       engineNotFound: 'Engine Needed',
-      noBrowserBanner: 'Dedicated browser engine is required. Please download it to launch profiles.',
+      noBrowserBanner: 'Dedicated jozmoz browser engine is required. Please download or configure it to launch profiles.',
       dismiss: 'Dismiss',
       downloadPreparing: 'Preparing download…',
       secGeneral: '1. General Information',
       lblProfileName: 'Profile Name',
       placeholderName: 'e.g.: Main Account, Trading, Telegram, Work',
       maxChars: 'max 60 characters',
+      lblProfileStatus: 'Status',
+      lblProfileGroup: 'Group / Folder',
+      placeholderGroup: 'e.g.: Clients, E-Commerce, Crypto',
+      chkPinned: '★ Pin profile to top / favorites',
       lblColorTag: 'Color Tag',
-      lblStartupUrl: 'Startup URL',
-      lblStartupUrlOptional: '(Optional - Default: Secure Start Page)',
-      hintStartupUrl: 'If left empty, the secure private start page will open.',
+      lblStartupUrls: 'Startup Tabs & URLs',
+      btnAddStartupUrl: '＋ Add Tab URL',
+      hintStartupUrl: 'If left empty, the secure private start page will open. Add multiple URLs to launch several tabs at once.',
       lblSaveData: '💾 Persistent Storage (History, cookies, and logins remain saved)',
       hintSaveData: 'When enabled, accounts and cookies persist across sessions. When unchecked, session is 100% ephemeral and destroyed on close.',
+      lblDiskUsage: 'Disk Storage:',
+      btnSafeCleanCache: 'Safe Cache Clean (Keep Logins)',
       lblTags: 'Tags',
       lblTagsOptional: '(Comma separated - e.g.: Crypto, Work, Social)',
       placeholderTags: 'Crypto, Social, Main',
@@ -205,6 +231,9 @@
       btnAutoDetectIp: '⚡ Auto-Detect with IP',
       btnSmartRandomize: '🎲 Smart Randomize',
       btnGoogleSafePersona: '✨ Google & Gmail Safe',
+      btnWhoerVpnSafe: '🛡️ Whoer & VPN 100%',
+      osNoticeTitle: 'OS & Network Consistency Notice:',
+      osNoticeDesc: 'Font metrics and network latency depend on host OS fonts and physical proxy/VPN distance. For highest trust on Windows hosts, match the profile OS to Windows or run on a native environment.',
       lblOs: 'Operating System',
       lblResolution: 'Monitor Resolution',
       lblTimezone: 'Timezone (Sync with IP / Proxy)',
@@ -225,13 +254,32 @@
       lblProxyPort: 'Port',
       lblProxyUser: 'Username',
       lblProxyPass: 'Password',
+      lblProxyName: 'Proxy Name / Label',
+      placeholderProxyName: 'e.g. USA AWS Residential',
+      placeholderBulkProxyName: 'Optional proxy name / prefix (e.g. USA AWS)',
+      proxyUnnamed: 'Unnamed',
+      proxyRenamed: 'Proxy name updated.',
       btnTestProxy: '⚡ Test Proxy Connection',
-      noteTitle: 'Private Browser Pro Isolation & Storage:',
+      secExtensions: '4. Custom Unpacked Extensions',
+      btnBrowseExtFolder: '📁 Browse Folder',
+      hintExtensions: 'Load unpacked Chromium MV3/MV2 extension folders specifically for this profile (loaded alongside jozmoz anti-detect stealth engine).',
+      placeholderExtPath: 'C:\\path\\to\\unpacked-extension',
+      btnAddExt: '＋ Add',
+      secCookies: '5. Cookie Manager (JSON & Netscape)',
+      btnOpenCookiesModal: 'Import / Export Cookies',
+      hintCookiesModal: 'Import or export cookies in JSON or Netscape HTTP Cookie File format for this profile. Save the profile first before managing cookies on a brand new profile.',
+      secProfileActivity: 'Profile Activity Timeline',
+      btnRefresh: '↻ Refresh',
+      noteTitle: 'jozmoz Profile Isolation & Storage:',
       noteDesc: 'In persistent mode, logins and cookies are isolated in dedicated profile storage. In ephemeral mode, all session data is permanently destroyed upon browser exit.',
       toolsMenu: 'Tools',
       tabGeneral: 'General & Storage',
       tabFingerprint: 'Identity & Hardware',
       tabProxy: 'Proxy Tunnel',
+      tabExtensions: 'Extensions & Cookies',
+      tabActivity: 'Activity Timeline',
+      menuCookies: 'Cookies (Import/Export)',
+      menuCleanCache: 'Safe Cache Clean',
       menuClone: 'Clone Profile',
       menuRandomize: 'New Digital Identity',
       menuWipe: 'Wipe Session Data',
@@ -242,21 +290,21 @@
       btnSortProxiesByPing: '📶 Sort by Ping',
       btnAddProxies: '＋ Add Proxies',
       btnClearDead: '🧹 Remove Dead',
-      proxyFilterPlaceholder: 'Filter IP, host, country...',
+      btnRoundRobinAssign: '↻ Assign Alive to Selected',
+      proxyFilterPlaceholder: 'Filter IP, host, country, ISP...',
       bulkImportTitle: 'Bulk Import Proxies',
-      bulkImportHint: 'Supported formats: http://host:port:user:pass, socks5://host:port:user:pass, host:port:user:pass, host:port (one per line)',
+      bulkImportHint: 'Supported formats: http://host:port:user:pass, socks5://user:pass@host:port, Name | host:port:user:pass, host:port (one per line)',
       lblDefaultProtocol: 'Default Protocol:',
       btnImportProxies: 'Import Proxies',
       thStatus: 'Status / Ping',
       thProtocol: 'Protocol',
       thHostPort: 'Host & Port',
-      thCountry: 'Country / Location',
+      thCountry: 'Country / ISP',
       thAuth: 'Auth',
       thActions: 'Actions',
       proxyEmptyTitle: 'No Proxies Added Yet',
-      proxyEmptyDesc: 'Click "Add Proxies" to paste your proxy list in bulk. You can test latency, detect countries, and link them to browser profiles.',
+      proxyEmptyDesc: 'Click "Add Proxies" to paste your proxy list in bulk. You can test latency, detect countries & ISPs, and bulk-assign them to browser profiles.',
       btnClearAll: '🗑 Clear All',
-      close: 'Close',
       lblSelectFromManager: 'Select Saved Proxy:',
       btnManageProxies: '⚡ Open Proxy Manager',
       optCustomProxy: '-- Manual Configuration --',
@@ -267,28 +315,125 @@
       allProxiesCleared: 'All proxies have been cleared.',
       confirmClearProxiesTitle: 'Clear All Proxies',
       confirmClearProxiesMsg: 'Are you sure you want to remove all saved proxies?',
-      proxiesImported: 'Successfully imported {count} proxies.',
+      proxiesImported: 'Imported {added} new proxies ({dups} duplicates, {invalid} invalid).',
       noValidProxiesFound: 'No valid proxies found in the text.',
       proxyCopied: 'Proxy copied to clipboard.',
       proxyDeleted: 'Proxy deleted.',
-      proxyAutoFilled: 'Proxy auto-filled from manager!'
+      proxyAutoFilled: 'Proxy auto-filled from manager!',
+      cookieModalTitle: 'Cookie Import & Export',
+      cookieTabImport: 'Import Cookies',
+      cookieTabExport: 'Export Cookies',
+      lblCookieFormat: 'Format',
+      optCookieAuto: 'Auto-Detect (JSON / Netscape)',
+      btnLoadCookieFile: 'Load from File (.json / .txt)',
+      lblCookiePaste: 'Paste Cookies',
+      btnDoImportCookies: '🍪 Import Cookies to Profile',
+      lblCookieExportFormat: 'Export Format',
+      btnFetchCookies: '↻ Read Profile Cookies',
+      lblCookieOutput: 'Exported Output',
+      btnCopy: '📋 Copy',
+      btnDownloadFile: '⬇ Save File',
+      lockScreenTitle: 'jozmoz Workspace Locked',
+      lockScreenDesc: 'Enter your Master Password to decrypt and access your browser profiles.',
+      lblMasterPassword: 'Master Password',
+      placeholderMasterPass: 'Enter Master Password',
+      btnUnlockApp: '🔓 Unlock Workspace',
+      lockNotConfigured: 'App Lock: Off',
+      lockEnabledPill: '🔒 App Lock: On',
+      apiDisabledShort: 'Local API: Off',
+      apiEnabledShort: '⚡ Local API: :{port}',
+      securityCenterTitle: 'Security Center & Automation',
+      securityCenterSubtitle: 'App Lock • Encrypted .jozmoz Bundles • Audit Log • Local Loopback API',
+      secTabLock: 'Master Password Lock',
+      secTabBundle: 'Encrypted .jozmoz Bundle',
+      secTabAudit: 'Activity Audit Log',
+      secTabApi: 'Loopback Automation API',
+      secLockHeading: 'Master Password App Lock',
+      secLockDesc: 'Protect your multi-profile workspace with a Master Password. When locked, profiles, proxies, and launch controls cannot be accessed without unlocking.',
+      btnLockWorkspaceNow: 'Lock Workspace Now',
+      secSetPassTitle: 'Set / Change Master Password',
+      lblCurrentPassword: 'Current Password',
+      lblNewPassword: 'New Master Password',
+      lblConfirmPassword: 'Confirm Master Password',
+      btnSaveMasterPass: '🔐 Save Master Password',
+      secDisablePassTitle: 'Disable App Lock',
+      secDisablePassDesc: 'Enter your current Master Password to remove the workspace lock.',
+      btnDisableMasterPass: '🔓 Disable App Lock',
+      bundleExportTitle: 'Export Encrypted .jozmoz Bundle',
+      bundleExportDesc: 'Package selected or all profiles (and optional saved proxies) into an AES-256 encrypted .jozmoz archive.',
+      lblBundleScope: 'Profiles to Export',
+      optBundleAll: 'All Profiles',
+      optBundleSelected: 'Currently Selected Profiles',
+      chkIncludeProxies: 'Include saved proxies in encrypted bundle',
+      lblBundlePassphrase: 'Passphrase',
+      lblConfirmPassphrase: 'Confirm Passphrase',
+      btnExportBundle: '📦 Export .jozmoz Bundle',
+      bundleImportTitle: 'Import Encrypted .jozmoz Bundle',
+      bundleImportDesc: 'Restore profiles, identities, and proxies from an encrypted .jozmoz bundle file.',
+      chkBundleMerge: 'Merge with existing profiles (uncheck to replace)',
+      btnChooseBundleFile: 'Optional: Pick .jozmoz File (or use Native Dialog below)',
+      btnImportBundle: '📥 Choose & Import .jozmoz Bundle',
+      auditLogTitle: 'Security & Activity Audit Log',
+      auditFilterPlaceholder: 'Filter events or profiles...',
+      btnClearLog: '🗑 Clear Log',
+      thTime: 'Time',
+      thEvent: 'Event',
+      thProfile: 'Profile',
+      thDetails: 'Details',
+      auditEmptyTitle: 'No audit events recorded yet',
+      apiTitle: 'Optional Local Loopback Automation API',
+      apiLoopbackBadge: '🔒 Strictly 127.0.0.1 Only',
+      apiDesc: 'Allow local scripts, Playwright/Puppeteer, or automation tools on this machine to list, launch, and stop profiles over HTTP using Bearer Token authentication.',
+      chkApiEnabled: 'Enable Local Automation HTTP Server (127.0.0.1)',
+      lblApiPort: 'Port (1024–65535)',
+      lblApiToken: 'Bearer Token',
+      btnRotateToken: '↻ Rotate',
+      btnSaveApi: '💾 Save API Settings',
+      apiQuickRef: 'Quick Endpoint Reference'
     },
     fa: {
-      appTitle: 'مرورگر ضدتشخیص پیشرفته',
-      appSubtitle: 'هویت دیجیتال اختصاصی (Anti-Detect) • تضمین نشست فوق‌امنیتی بدون داده (Zero-Data)',
+      appTitle: 'jozmoz',
+      appSubtitle: 'مرورگر چندپروفایلی ضدتشخیص • هویت ایزوله و حریم خصوصی کامل',
       langToggle: '🌐 English',
-      browserEngine: 'موتور مرورگر:',
-      execMode: 'حالت اجرا:',
-      execZeroData: '🔒 ۱۰۰٪ بدون داده (Zero-Data Ephemeral)',
+      browserEngine: 'موتور:',
+      execMode: 'ایزولاسیون:',
+      execZeroData: '🔒 سندباکس اختصاصی هر پروفایل',
       runningCount: 'در حال اجرا:',
-      wipeAllBtn: '🧹 پاک‌سازی همه نشست‌ها',
+      securityCenterBtn: 'مرکز امنیت',
+      btnLockNow: 'قفل',
+      menuBundleExportImport: 'خروجی / ورود فایل .jozmoz',
+      menuAuditLog: 'گزارش رویدادهای امنیتی',
+      wipeAllBtn: 'پاک‌سازی همه نشست‌ها',
       dataFolderBtn: 'پوشه داده‌ها',
-      contactAdminBtn: '💬 ارتباط با ادمین',
+      contactAdminBtn: 'ارتباط با ادمین',
       contactAdminLink: '💬 پشتیبانی و ارتباط با ادمین: jozm0z@',
       downloadChromiumBtn: 'دانلود موتور مرورگر',
-      downloadRequiredBtn: '⬇ دانلود موتور مرورگر (اجباری)',
-      searchPlaceholder: 'جست‌وجو در نام مرورگر، تگ‌ها یا مشخصات هویت…',
-      filterByTag: '🏷️ فیلتر بر اساس تگ:',
+      searchPlaceholder: 'جست‌وجو در نام پروفایل، گروه، تگ‌ها، پروکسی یا گرافیک…',
+      sidebarQuickFilters: 'نمایش سریع',
+      allProfiles: 'همه پروفایل‌ها',
+      pinnedProfiles: 'پین‌شده‌ها / برگزیده',
+      sidebarGroups: 'گروه‌ها و پوشه‌ها',
+      allGroups: 'همه گروه‌ها',
+      ungrouped: 'بدون گروه',
+      sidebarStatuses: 'وضعیت پروفایل',
+      statusAll: 'همه',
+      statusReady: 'آماده',
+      statusRunning: 'در حال اجرا',
+      statusReview: 'نیاز به بررسی',
+      statusArchived: 'بایگانی‌شده',
+      selectAll: 'انتخاب همه',
+      clearSelection: 'لغو انتخاب',
+      bulkLaunch: 'اجرای گروهی',
+      bulkStop: 'توقف گروهی',
+      bulkAssignProxyOpt: '🌐 تخصیص پروکسی…',
+      bulkProxyRoundRobin: '↻ چرخشی (پروکسی‌های فعال)',
+      bulkProxyClear: '✕ حذف پروکسی',
+      bulkSetStatusOpt: '🏷️ تغییر وضعیت…',
+      bulkGroupPlaceholder: 'نام گروه...',
+      bulkSetGroupBtn: 'ثبت گروه',
+      bulkDelete: 'حذف گروهی',
+      applyBtn: 'اعمال',
+      filterByTag: 'برچسب‌ها',
       all: 'همه',
       emptyTitle: 'هنوز هیچ مرورگری نساخته‌اید',
       emptyDesc: 'اولین پروفایل خصوصی خود را بسازید؛ هر مرورگر دارای اثرانگشت دیجیتال اختصاصی بوده و تاریخچه و کوکی‌های شما به صورت امن ذخیره می‌ماند.',
@@ -296,10 +441,12 @@
       newCardTitle: 'مرورگر جدید',
       newCardDesc: 'ساخت پروفایل با هویت مجزا و تفکیک کامل',
       noResTitle: 'نتیجه‌ای پیدا نشد',
-      noResDesc: 'نام، تگ یا مشخصه دیگری را جست‌وجو کنید.',
-      footerCredit: 'مرورگر امن اختصاصی | Zero-Data & Anti-Detect',
+      noResDesc: 'فیلترها را پاک کنید یا نام، گروه، تگ یا مشخصه دیگری را جست‌وجو کنید.',
+      resetFiltersBtn: 'پاک‌سازی فیلترها',
+      footerCredit: 'مرورگر امن jozmoz Pro | ضدتشخیص و مدیریت چندپروفایلی',
       confirm: 'تأیید',
       cancel: 'انصراف',
+      close: 'بستن',
       createTitle: 'ساخت مرورگر جدید',
       editTitle: 'ویرایش مرورگر',
       saveCreate: 'ساخت مرورگر',
@@ -309,10 +456,12 @@
       lastLaunched: 'آخرین اجرا',
       deleteTitle: 'حذف مرورگر',
       deleteMsg: 'مرورگر «{name}» به همراه هویت اختصاصی آن حذف شود؟',
-      wipeTitle: 'پاک‌سازی داده‌های موقت مرورگر',
-      wipeMsg: 'تمامی نشست‌ها، فایل‌های موقت و ردپاهای ذخیره‌شده مرورگر «{name}» پاک‌سازی شوند؟',
+      bulkDeleteTitle: 'حذف گروهی پروفایل‌ها',
+      bulkDeleteMsg: 'آیا از حذف دائمی {count} پروفایل انتخاب‌شده اطمینان دارید؟',
+      wipeTitle: 'پاک‌سازی داده‌های مرورگر',
+      wipeMsg: 'تمامی کوکی‌ها، نشست‌ها و فایل‌های ذخیره‌شده مرورگر «{name}» پاک‌سازی شوند؟',
       wipeAllTitle: 'پاک‌سازی کامل همه نشست‌ها و داده‌ها',
-      wipeAllMsg: 'آیا اطمینان دارید؟ تمامی مرورگرهای در حال اجرا متوقف شده و کلیه پوشه‌های موقت، کوکی‌ها و فایل‌های نشست به طور قطعی منهدم خواهند شد.',
+      wipeAllMsg: 'آیا اطمینان دارید؟ تمامی مرورگرهای در حال اجرا متوقف شده و کلیه پوشه‌های نشست به طور قطعی منهدم خواهند شد.',
       activeBadge: '● فعال',
       launchBtn: 'اجرای مرورگر',
       stopBtn: 'توقف مرورگر',
@@ -323,23 +472,32 @@
       randomizeBtn: 'هویت جدید',
       wipeBtn: 'پاک‌سازی',
       deleteBtn: 'حذف',
+      cleanCacheShort: 'پاک‌سازی کش',
+      clearDataShort: 'پاک کردن دیتا',
+      btnClearProfileData: 'پاک کردن کل دیتا',
       persistentChip: '💾 داده پایدار',
       ephemeralChip: '⚡ یک‌بار مصرف',
       engineReady: 'موتور آماده است',
       engineNotFound: 'نیازمند دانلود موتور',
-      noBrowserBanner: 'استفاده از پروفایل‌ها نیازمند موتور اختصاصی است. لطفاً موتور مرورگر را دانلود نمایید.',
+      noBrowserBanner: 'استفاده از پروفایل‌ها نیازمند موتور اختصاصی jozmoz است. لطفاً موتور مرورگر را دانلود یا تنظیم نمایید.',
       dismiss: 'بستن',
       downloadPreparing: 'در حال آماده‌سازی دانلود…',
       secGeneral: '۱. اطلاعات عمومی مرورگر',
       lblProfileName: 'نام مرورگر',
       placeholderName: 'مثلاً: اکانت شماره ۱، ترید، تلگرام، اینستاگرام',
       maxChars: 'حداکثر ۶۰ نویسه',
+      lblProfileStatus: 'وضعیت',
+      lblProfileGroup: 'گروه / پوشه',
+      placeholderGroup: 'مثلاً: مشتریان، فروشگاه، کریپتو',
+      chkPinned: '★ پین کردن پروفایل در بالای فهرست',
       lblColorTag: 'رنگ نشانگر',
-      lblStartupUrl: 'آدرس شروع',
-      lblStartupUrlOptional: '(اختیاری - پیش‌فرض: برگه شروع امن)',
-      hintStartupUrl: 'در صورت خالی بودن، صفحه شروع امن و اختصاصی مرورگر باز می‌شود.',
+      lblStartupUrls: 'تب‌ها و آدرس‌های شروع',
+      btnAddStartupUrl: '＋ افزودن تب جدید',
+      hintStartupUrl: 'در صورت خالی بودن، صفحه شروع امن و اختصاصی باز می‌شود. می‌توانید چند آدرس برای باز شدن هم‌زمان چند تب اضافه کنید.',
       lblSaveData: '💾 ذخیره‌سازی دائمی تاریخچه، کوکی‌ها و لاگین‌های مرورگر (Persistent Data)',
       hintSaveData: 'در صورت فعال بودن، حساب‌ها، تاریخچه و کوکی‌ها بعد از بستن مرورگر ذخیره می‌مانند. اگر خاموش باشد، مرورگر یک‌بار مصرف خواهد بود.',
+      lblDiskUsage: 'فضای دیسک:',
+      btnSafeCleanCache: 'پاک‌سازی امن کش (حفظ لاگین‌ها)',
       lblTags: 'برچسب‌ها (Tags)',
       lblTagsOptional: '(با کاما جدا کنید - مثلاً: اینستاگرام، ترید، گوگل)',
       placeholderTags: 'اینستاگرام، کریپتو، اکانت اصلی',
@@ -350,6 +508,9 @@
       btnAutoDetectIp: '⚡ تنظیم خودکار با آی‌پی',
       btnSmartRandomize: '🎲 تولید هویت هوشمند',
       btnGoogleSafePersona: '✨ پرسونای امن گوگل/جیمیل',
+      btnWhoerVpnSafe: '🛡️ Whoer و VPN ۱۰۰٪',
+      osNoticeTitle: 'هشدار سازگاری سیستم‌عامل و شبکه:',
+      osNoticeDesc: 'متریک فونت‌ها به فونت‌های سیستم‌عامل میزبان و تأخیر شبکه به فاصله فیزیکی پروکسی/VPN وابسته است. برای بالاترین اعتماد روی ویندوز، سیستم‌عامل پروفایل را روی ویندوز بگذارید یا در محیط بومی اجرا کنید.',
       lblOs: 'سیستم‌عامل فرضی',
       lblResolution: 'وضوح مانیتور (Resolution)',
       lblTimezone: 'منطقه زمانی (Timezone - مطابق با آی‌پی/پروکسی)',
@@ -370,13 +531,32 @@
       lblProxyPort: 'پورت (Port)',
       lblProxyUser: 'نام کاربری',
       lblProxyPass: 'کلمه عبور',
+      lblProxyName: 'نام / برچسب پروکسی',
+      placeholderProxyName: 'مثلاً: پروکسی آمریکا AWS',
+      placeholderBulkProxyName: 'نام دلخواه پروکسی / پیشوند (اختیاری، مثلاً USA AWS)',
+      proxyUnnamed: 'بدون نام',
+      proxyRenamed: 'نام پروکسی ذخیره شد.',
       btnTestProxy: '⚡ تست زنده پینگ و اتصال پروکسی',
-      noteTitle: 'ایزولاسیون کامل و ماندگاری هوشمند:',
-      noteDesc: 'در حالت ذخیره‌سازی پایدار، تمامی لاگین‌ها، کوکی‌ها و تاریخچه‌های شما در پوشه امن اختصاصی ذخیره می‌مانند تا هر زمان مایل بودید با دکمه «🧹 پاک‌سازی» ریست شوند. در صورت خاموش بودن تیک، داده‌ها به محض بستن مرورگر حذف خواهند شد.',
+      secExtensions: '۴. افزونه‌های اختصاصی (Unpacked Extensions)',
+      btnBrowseExtFolder: '📁 انتخاب پوشه',
+      hintExtensions: 'پوشه افزونه‌های اکسترکت‌شده (MV3/MV2) را مخصوص همین پروفایل اضافه کنید تا همراه موتور ضدتشخیص jozmoz بارگذاری شوند.',
+      placeholderExtPath: 'C:\\path\\to\\unpacked-extension',
+      btnAddExt: '＋ افزودن',
+      secCookies: '۵. مدیریت کوکی‌ها (JSON و Netscape)',
+      btnOpenCookiesModal: 'ورود / خروجی کوکی‌ها',
+      hintCookiesModal: 'کوکی‌های این پروفایل را با فرمت JSON یا Netscape وارد یا خروجی بگیرید. برای پروفایل جدید ابتدا آن را ذخیره کنید.',
+      secProfileActivity: 'تاریخچه فعالیت پروفایل',
+      btnRefresh: '↻ بروزرسانی',
+      noteTitle: 'ایزولاسیون کامل و ماندگاری هوشمند jozmoz:',
+      noteDesc: 'در حالت ذخیره‌سازی پایدار، تمامی لاگین‌ها، کوکی‌ها و تاریخچه‌های شما در پوشه امن اختصاصی ذخیره می‌مانند تا هر زمان مایل بودید با «🧹 پاک‌سازی» ریست شوند.',
       toolsMenu: 'ابزارها',
       tabGeneral: 'عمومی و ذخیره‌سازی',
       tabFingerprint: 'هویت و سخت‌افزار',
       tabProxy: 'تونل پروکسی',
+      tabExtensions: 'افزونه‌ها و کوکی',
+      tabActivity: 'تاریخچه فعالیت',
+      menuCookies: 'مدیریت کوکی‌ها (JSON/Netscape)',
+      menuCleanCache: 'پاک‌سازی امن کش',
       menuClone: 'تکثیر مرورگر',
       menuRandomize: 'تولید هویت جدید',
       menuWipe: 'پاک‌سازی داده‌های نشست',
@@ -387,21 +567,21 @@
       btnSortProxiesByPing: '📶 مرتب‌سازی بر اساس کمترین پینگ',
       btnAddProxies: '＋ افزودن پروکسی‌ها',
       btnClearDead: '🧹 پاک‌سازی غیرفعال‌ها',
-      proxyFilterPlaceholder: 'فیلتر آی‌پی، هاست، کشور…',
+      btnRoundRobinAssign: '↻ تخصیص چرخشی به انتخاب‌شده‌ها',
+      proxyFilterPlaceholder: 'فیلتر آی‌پی، هاست، کشور، ISP…',
       bulkImportTitle: 'افزودن دسته‌جمعی پروکسی‌ها',
-      bulkImportHint: 'فرمت‌های پشتیبانی‌شده: http://host:port:user:pass یا socks5://host:port یا host:port:user:pass (هر خط یک پروکسی)',
+      bulkImportHint: 'فرمت‌های پشتیبانی‌شده: http://host:port:user:pass، socks5://user:pass@host:port، نام | host:port:user:pass (هر خط یک پروکسی)',
       lblDefaultProtocol: 'پروتکل پیش‌فرض:',
       btnImportProxies: 'افزودن و ذخیره‌سازی',
       thStatus: 'وضعیت / پینگ',
       thProtocol: 'پروتکل',
       thHostPort: 'هاست و پورت',
-      thCountry: 'کشور و پرچم',
+      thCountry: 'کشور / سرویس‌دهنده',
       thAuth: 'احراز هویت',
       thActions: 'عملیات',
       proxyEmptyTitle: 'هنوز هیچ پروکسی افزوده‌ای ثبت نشده است',
-      proxyEmptyDesc: 'روی «افزودن پروکسی‌ها» کلیک کنید و لیست خود را به صورت دسته‌جمعی وارد نمایید تا تست سرعت و کشور هوشمند انجام شود.',
+      proxyEmptyDesc: 'روی «افزودن پروکسی‌ها» کلیک کنید و لیست خود را به صورت دسته‌جمعی وارد نمایید تا تست سرعت، کشور و ISP انجام شود.',
       btnClearAll: '🗑 حذف همه پروکسی‌ها',
-      close: 'بستن',
       lblSelectFromManager: 'انتخاب از پروکسی‌های ذخیره‌شده:',
       btnManageProxies: '⚡ باز کردن مدیریت پروکسی',
       optCustomProxy: '-- تنظیم دستی مشخصات --',
@@ -412,22 +592,92 @@
       allProxiesCleared: 'تمامی پروکسی‌های ذخیره‌شده حذف شدند.',
       confirmClearProxiesTitle: 'حذف تمامی پروکسی‌ها',
       confirmClearProxiesMsg: 'آیا از حذف کامل تمامی پروکسی‌های ذخیره‌شده اطمینان دارید؟',
-      proxiesImported: '{count} پروکسی با موفقیت اضافه شدند.',
+      proxiesImported: '{added} پروکسی جدید اضافه شد ({dups} تکراری، {invalid} نامعتبر).',
       noValidProxiesFound: 'هیچ پروکسی معتبری در متن ورودی یافت نشد.',
       proxyCopied: 'مشخصات پروکسی کپی شد.',
       proxyDeleted: 'پروکسی حذف شد.',
-      proxyAutoFilled: 'مشخصات پروکسی انتخاب‌شده جایگذاری شد!'
+      proxyAutoFilled: 'مشخصات پروکسی انتخاب‌شده جایگذاری شد!',
+      cookieModalTitle: 'ورود و خروجی کوکی‌ها',
+      cookieTabImport: 'ورود کوکی (Import)',
+      cookieTabExport: 'خروجی کوکی (Export)',
+      lblCookieFormat: 'فرمت',
+      optCookieAuto: 'تشخیص خودکار (JSON / Netscape)',
+      btnLoadCookieFile: 'انتخاب از فایل (.json / .txt)',
+      lblCookiePaste: 'متن کوکی‌ها را جایگذاری کنید',
+      btnDoImportCookies: '🍪 ورود کوکی‌ها به پروفایل',
+      lblCookieExportFormat: 'فرمت خروجی',
+      btnFetchCookies: '↻ خواندن کوکی‌های پروفایل',
+      lblCookieOutput: 'خروجی کوکی‌ها',
+      btnCopy: '📋 کپی',
+      btnDownloadFile: '⬇ ذخیره فایل',
+      lockScreenTitle: 'فضای کاری jozmoz قفل است',
+      lockScreenDesc: 'برای رمزگشایی و دسترسی به پروفایل‌های مرورگر، گذرواژه اصلی (Master Password) را وارد کنید.',
+      lblMasterPassword: 'گذرواژه اصلی',
+      placeholderMasterPass: 'گذرواژه اصلی را وارد کنید',
+      btnUnlockApp: '🔓 باز کردن قفل',
+      lockNotConfigured: 'قفل برنامه: غیرفعال',
+      lockEnabledPill: '🔒 قفل برنامه: فعال',
+      apiDisabledShort: 'API محلی: خاموش',
+      apiEnabledShort: '⚡ API محلی: :{port}',
+      securityCenterTitle: 'مرکز امنیت و اتوماسیون',
+      securityCenterSubtitle: 'قفل گذرواژه اصلی • بسته‌های رمزنگاری‌شده .jozmoz • گزارش فعالیت • API محلی',
+      secTabLock: 'قفل گذرواژه اصلی',
+      secTabBundle: 'بسته رمزنگاری .jozmoz',
+      secTabAudit: 'گزارش رویدادها',
+      secTabApi: 'API اتوماسیون محلی',
+      secLockHeading: 'قفل برنامه با گذرواژه اصلی',
+      secLockDesc: 'از پروفایل‌ها و نشست‌های خود با یک گذرواژه اصلی محافظت کنید. در حالت قفل، امکان مشاهده یا اجرای پروفایل‌ها وجود ندارد.',
+      btnLockWorkspaceNow: 'قفل کردن فوری برنامه',
+      secSetPassTitle: 'تنظیم / تغییر گذرواژه اصلی',
+      lblCurrentPassword: 'گذرواژه فعلی',
+      lblNewPassword: 'گذرواژه اصلی جدید',
+      lblConfirmPassword: 'تکرار گذرواژه اصلی',
+      btnSaveMasterPass: '🔐 ذخیره گذرواژه اصلی',
+      secDisablePassTitle: 'غیرفعال‌سازی قفل برنامه',
+      secDisablePassDesc: 'برای حذف قفل برنامه، گذرواژه اصلی فعلی را وارد کنید.',
+      btnDisableMasterPass: '🔓 غیرفعال‌سازی قفل',
+      bundleExportTitle: 'خروجی بسته رمزنگاری‌شده .jozmoz',
+      bundleExportDesc: 'از پروفایل‌های انتخاب‌شده یا همه پروفایل‌ها (و پروکسی‌ها) خروجی رمزنگاری‌شده AES-256 بگیرید.',
+      lblBundleScope: 'محدوده پروفایل‌ها',
+      optBundleAll: 'همه پروفایل‌ها',
+      optBundleSelected: 'پروفایل‌های انتخاب‌شده فعلی',
+      chkIncludeProxies: 'شامل کردن پروکسی‌های ذخیره‌شده در بسته رمزنگاری‌شده',
+      lblBundlePassphrase: 'عبارت عبور (Passphrase)',
+      lblConfirmPassphrase: 'تکرار عبارت عبور',
+      btnExportBundle: '📦 ساخت و ذخیره فایل .jozmoz',
+      bundleImportTitle: 'بازیابی از بسته رمزنگاری‌شده .jozmoz',
+      bundleImportDesc: 'پروفایل‌ها، هویت‌ها و پروکسی‌ها را از یک فایل رمزنگاری‌شده .jozmoz بازگردانی کنید.',
+      chkBundleMerge: 'ادغام با پروفایل‌های فعلی (در صورت برداشتن تیک، جایگزین می‌شود)',
+      btnChooseBundleFile: 'اختیاری: انتخاب فایل .jozmoz (یا استفاده از پنجره انتخاب)',
+      btnImportBundle: '📥 انتخاب و ورود بسته .jozmoz',
+      auditLogTitle: 'گزارش فعالیت‌ها و امنیت',
+      auditFilterPlaceholder: 'فیلتر رویداد یا نام پروفایل...',
+      btnClearLog: '🗑 پاک‌سازی گزارش',
+      thTime: 'زمان',
+      thEvent: 'رویداد',
+      thProfile: 'پروفایل',
+      thDetails: 'جزئیات',
+      auditEmptyTitle: 'هنوز هیچ رویدادی ثبت نشده است',
+      apiTitle: 'سرور اختیاری اتوماسیون محلی (Loopback API)',
+      apiLoopbackBadge: '🔒 محدود به 127.0.0.1',
+      apiDesc: 'به اسکریپت‌های محلی، Playwright یا ابزارهای اتوماسیون روی همین سیستم اجازه دهید با احراز هویت Bearer Token پروفایل‌ها را اجرا و کنترل کنند.',
+      chkApiEnabled: 'فعال‌سازی سرور HTTP اتوماسیون محلی (127.0.0.1)',
+      lblApiPort: 'پورت (۱۰۲۴ تا ۶۵۵۳۵)',
+      lblApiToken: 'توکن احراز هویت (Bearer Token)',
+      btnRotateToken: '↻ چرخش توکن',
+      btnSaveApi: '💾 ذخیره تنظیمات API',
+      apiQuickRef: 'راهنمای سریع اندپوینت‌ها'
     }
   };
 
   function t(k, vars) {
-    var dict = I18N[currentLang] || I18N.fa;
-    var str = dict[k] || I18N.fa[k] || k;
+    var dict = I18N[currentLang] || I18N.en;
+    var str = dict[k] || I18N.en[k] || k;
     if (vars && typeof vars === 'object') {
       for (var p in vars) {
-        // Split/join instead of regex replace: avoids regex-injection via the
-        // key name AND '$&'-style replacement-pattern injection via the value.
-        str = str.split('{' + p + '}').join(String(vars[p]));
+        if (Object.prototype.hasOwnProperty.call(vars, p)) {
+          str = str.split('{' + p + '}').join(String(vars[p]));
+        }
       }
     }
     return str;
@@ -439,17 +689,41 @@
     activeIds: [],
     activeCounts: {},
     query: '',
+    quickFilter: 'all', // 'all' | 'pinned'
+    selectedGroup: null, // null = all, '__ungrouped__' = ungrouped, or group name
+    selectedStatus: 'all', // 'all' | 'ready' | 'running' | 'review' | 'archived'
     selectedTag: null,
+    viewMode: localStorage.getItem('jozmoz_view_mode') === 'list' ? 'list' : 'grid',
+    selectedIds: [],
+    storageMap: {},
     editingId: null,
+    editingSeed: null,
+    editingStartupUrls: [],
+    editingExtensions: [],
+    cookieProfileId: null,
+    _lastTestedProxyTz: null,
+    _detectedLinuxExit: false,
     downloading: false,
     launching: {},
     stopping: {},
     proxies: [],
     proxyFilterQuery: '',
-    isTestingProxies: false
+    isTestingProxies: false,
+    vault: { configured: false, locked: false },
+    apiStatus: { enabled: false, running: false, host: '127.0.0.1', port: 39145, token: '', url: '' },
+    auditLogs: [],
+    auditFilterQuery: '',
+    _bundleBase64: null,
+    _statusPollTimer: null,
+    _unsubBrowserStatus: null
   };
 
   function $(id) { return document.getElementById(id); }
+
+  function clearEl(node) {
+    if (!node) return;
+    while (node.firstChild) node.removeChild(node.firstChild);
+  }
 
   function el(tag, className, text) {
     var n = document.createElement(tag);
@@ -460,20 +734,288 @@
 
   function api() {
     if (!window.api) {
-      toast('خارج از محیط Electron اجرا شده است.', 'error');
+      toast(currentLang === 'en' ? 'Running outside Electron environment.' : 'خارج از محیط Electron اجرا شده است.', 'error');
       return null;
     }
     return window.api;
   }
 
-  function errMsg(err) {
-    if (!err) return 'خطای ناشناخته';
-    if (typeof err === 'string') return err;
-    if (err.message) return err.message;
-    try { return JSON.stringify(err); } catch (_) { return 'خطای ناشناخته'; }
+  var ERROR_MESSAGES = {
+    VAULT_LOCKED: {
+      en: 'Workspace is locked. Please unlock with your Master Password.',
+      fa: 'فضای کاری قفل است. لطفاً ابتدا قفل را با گذرواژه اصلی باز کنید.'
+    },
+    UNAUTHORIZED: {
+      en: 'Action not authorized.',
+      fa: 'دسترسی برای انجام این عملیات مجاز نیست.'
+    },
+    NO_BROWSER: {
+      en: 'Dedicated jozmoz browser engine is not installed yet. Please download it first.',
+      fa: 'موتور اختصاصی مرورگر jozmoz نصب نشده است. لطفاً ابتدا آن را دانلود کنید.'
+    },
+    ALREADY_RUNNING: {
+      en: 'This profile is already running.',
+      fa: 'این پروفایل هم‌اکنون در حال اجرا است.'
+    },
+    ALREADY_DOWNLOADING: {
+      en: 'Browser engine download is already in progress.',
+      fa: 'دانلود موتور مرورگر هم‌اکنون در حال انجام است.'
+    },
+    PROFILE_RUNNING: {
+      en: 'Please stop the running profile before performing this action.',
+      fa: 'لطفاً پیش از انجام این عملیات، مرورگر در حال اجرا را متوقف کنید.'
+    },
+    INVALID_PROXY: {
+      en: 'Proxy host, port, or protocol is invalid.',
+      fa: 'آدرس، پورت یا پروتکل پروکسی نامعتبر است.'
+    },
+    INVALID_ID: {
+      en: 'Invalid profile identifier.',
+      fa: 'شناسه پروفایل نامعتبر است.'
+    },
+    INVALID_IDS: {
+      en: 'No valid profiles were selected.',
+      fa: 'هیچ پروفایل معتبری انتخاب نشده است.'
+    },
+    NO_VALID_IDS: {
+      en: 'No valid profiles were selected.',
+      fa: 'هیچ پروفایل معتبری انتخاب نشده است.'
+    },
+    NOT_FOUND: {
+      en: 'Requested item was not found.',
+      fa: 'مورد درخواستی پیدا نشد.'
+    },
+    FILE_NOT_FOUND: {
+      en: 'The selected file could not be found.',
+      fa: 'فایل انتخاب‌شده پیدا نشد.'
+    },
+    NOT_A_DIRECTORY: {
+      en: 'The selected path is not a folder.',
+      fa: 'مسیر انتخاب‌شده یک پوشه معتبر نیست.'
+    },
+    RATE_LIMITED: {
+      en: 'Too many requests in a short time. Please wait a moment and try again.',
+      fa: 'تعداد درخواست‌ها بیش از حد مجاز است. لطفاً کمی صبر کرده و دوباره تلاش کنید.'
+    },
+    LOCKED_OUT: {
+      en: 'Too many failed password attempts. Please wait before trying again.',
+      fa: 'تعداد تلاش‌های ناموفق زیاد است. لطفاً چند لحظه صبر کنید و دوباره امتحان کنید.'
+    },
+    BAD_PASSWORD: {
+      en: 'Incorrect password. Please check and try again.',
+      fa: 'گذرواژه نادرست است. لطفاً بررسی کرده و دوباره تلاش کنید.'
+    },
+    INVALID_PASSWORD: {
+      en: 'Incorrect password. Please check and try again.',
+      fa: 'گذرواژه نادرست است. لطفاً بررسی کرده و دوباره تلاش کنید.'
+    },
+    INVALID_CURRENT_PASSWORD: {
+      en: 'Current Master Password is incorrect.',
+      fa: 'گذرواژه اصلی فعلی نادرست است.'
+    },
+    PASSWORD_TOO_SHORT: {
+      en: 'Password is too short.',
+      fa: 'گذرواژه واردشده بیش از حد کوتاه است.'
+    },
+    VAULT_NOT_CONFIGURED: {
+      en: 'Master Password lock is not enabled.',
+      fa: 'قفل گذرواژه اصلی فعال نشده است.'
+    },
+    CORRUPT_BUNDLE: {
+      en: 'The .jozmoz bundle file is corrupted or unreadable.',
+      fa: 'فایل بسته .jozmoz خراب یا غیرقابل خواندن است.'
+    },
+    CORRUPT_BUNDLE_PAYLOAD: {
+      en: 'The .jozmoz bundle contents are corrupted.',
+      fa: 'محتوای بسته .jozmoz آسیب دیده است.'
+    },
+    INVALID_BUNDLE_FORMAT: {
+      en: 'Selected file is not a valid .jozmoz bundle.',
+      fa: 'فایل انتخاب‌شده فرمت معتبر .jozmoz ندارد.'
+    },
+    INVALID_PASSWORD_OR_CORRUPT_BUNDLE: {
+      en: 'Wrong decryption passphrase or corrupted .jozmoz bundle.',
+      fa: 'عبارت عبور اشتباه است یا فایل .jozmoz خراب می‌باشد.'
+    },
+    MISSING_BUNDLE: {
+      en: 'Please select a .jozmoz bundle file.',
+      fa: 'لطفاً یک فایل بسته .jozmoz انتخاب کنید.'
+    },
+    CANCELLED: {
+      en: 'Operation was cancelled.',
+      fa: 'عملیات لغو شد.'
+    },
+    CANCELED: {
+      en: 'Operation was cancelled.',
+      fa: 'عملیات لغو شد.'
+    },
+    DIALOG_UNAVAILABLE: {
+      en: 'System file picker is unavailable right now.',
+      fa: 'پنجره انتخاب فایل سیستم در دسترس نیست.'
+    },
+    PROXY_DETECT_FAILED: {
+      en: 'Could not reach the internet through this proxy.',
+      fa: 'اتصال اینترنت از طریق این پروکسی برقرار نشد.'
+    },
+    FAILED: {
+      en: 'Operation failed. Please check your connection and try again.',
+      fa: 'عملیات ناموفق بود. لطفاً اتصال خود را بررسی کرده و دوباره تلاش کنید.'
+    },
+    TIMEOUT: {
+      en: 'Connection timed out.',
+      fa: 'مهلت زمانی اتصال به پایان رسید.'
+    },
+    ETIMEDOUT: {
+      en: 'Connection timed out.',
+      fa: 'مهلت زمانی اتصال به پایان رسید.'
+    },
+    ECONNREFUSED: {
+      en: 'Connection refused by target server or local proxy.',
+      fa: 'اتصال توسط سرور یا پروکسی رد شد.'
+    },
+    ENOTFOUND: {
+      en: 'Server address could not be resolved.',
+      fa: 'آدرس سرور یافت نشد (خطای DNS).'
+    },
+    EADDRINUSE: {
+      en: 'Selected port is already in use by another program.',
+      fa: 'پورت انتخاب‌شده توسط برنامه دیگری در حال استفاده است.'
+    },
+    INVALID_PORT: {
+      en: 'Port number must be between 1024 and 65535.',
+      fa: 'شماره پورت باید بین ۱۰۲۴ تا ۶۵۵۳۵ باشد.'
+    },
+    INVALID_URL: {
+      en: 'Please enter a valid http:// or https:// URL.',
+      fa: 'لطفاً یک آدرس معتبر http یا https وارد کنید.'
+    },
+    INVALID_PAYLOAD: {
+      en: 'Some input fields are invalid. Please review and try again.',
+      fa: 'برخی مقادیر ورودی معتبر نیستند. لطفاً بررسی کنید.'
+    },
+    INVALID_PROFILE: {
+      en: 'Profile data is invalid.',
+      fa: 'اطلاعات پروفایل معتبر نیست.'
+    },
+    BAD_REQUEST: {
+      en: 'Invalid request parameters.',
+      fa: 'درخواست نامعتبر است.'
+    },
+    PATH_TRAVERSAL_BLOCKED: {
+      en: 'Access to paths outside the allowed profile directory was blocked.',
+      fa: 'دسترسی به مسیرهای خارج از پوشه مجاز مسدود شد.'
+    },
+    SYMLINK_BLOCKED: {
+      en: 'Unsafe symbolic link detected and blocked.',
+      fa: 'لینک نمادین ناامن شناسایی و مسدود شد.'
+    },
+    INVALID_EXTENSION_PATH: {
+      en: 'Extension folder path is invalid or inaccessible.',
+      fa: 'مسیر پوشه افزونه نامعتبر یا غیرقابل دسترس است.'
+    },
+    MISSING_MANIFEST_JSON: {
+      en: 'Selected folder does not contain a manifest.json file.',
+      fa: 'در پوشه انتخاب‌شده فایل manifest.json یافت نشد.'
+    },
+    INVALID_MANIFEST_FILE: {
+      en: 'Extension manifest.json could not be parsed.',
+      fa: 'فایل manifest.json افزونه معتبر نیست.'
+    },
+    INVALID_MANIFEST_VERSION: {
+      en: 'Only Manifest V2 or V3 extensions are supported.',
+      fa: 'فقط افزونه‌های Manifest V2 یا V3 پشتیبانی می‌شوند.'
+    },
+    EXTENSION_VALIDATION_FAILED: {
+      en: 'Could not validate the selected extension folder.',
+      fa: 'اعتبارسنجی پوشه افزونه ناموفق بود.'
+    },
+    EMPTY_CONTENT: {
+      en: 'Input content is empty.',
+      fa: 'متن ورودی خالی است.'
+    },
+    INVALID_JSON_COOKIES: {
+      en: 'Cookies JSON must be a valid array or object.',
+      fa: 'ساختار JSON کوکی‌ها معتبر نیست.'
+    },
+    INVALID_JSON_SYNTAX: {
+      en: 'Invalid JSON syntax in cookie data.',
+      fa: 'خطای نحوی (Syntax) در متن JSON کوکی‌ها.'
+    },
+    NO_VALID_COOKIES_FOUND: {
+      en: 'No valid cookies found in the provided input.',
+      fa: 'هیچ کوکی معتبری در متن ورودی یافت نشد.'
+    },
+    NO_VALID_PROXIES: {
+      en: 'No valid proxies found in the provided list.',
+      fa: 'هیچ پروکسی معتبری در فهرست ورودی یافت نشد.'
+    }
+  };
+
+  function friendlyErrorMessage(codeOrErr, fallbackText) {
+    var lang = currentLang === 'fa' ? 'fa' : 'en';
+    var genericFallback = fallbackText || (lang === 'en' ? 'Something went wrong. Please try again.' : 'خطایی رخ داد. لطفاً دوباره تلاش کنید.');
+    if (!codeOrErr) return genericFallback;
+
+    var raw = '';
+    if (typeof codeOrErr === 'string') {
+      raw = codeOrErr;
+    } else if (typeof codeOrErr === 'object') {
+      if (typeof codeOrErr.error === 'string' && codeOrErr.error) raw = codeOrErr.error;
+      else if (typeof codeOrErr.code === 'string' && codeOrErr.code) raw = codeOrErr.code;
+      else if (typeof codeOrErr.message === 'string' && codeOrErr.message) raw = codeOrErr.message;
+    }
+    raw = String(raw || '').trim();
+    if (!raw) return genericFallback;
+
+    // Strip Electron IPC / JS Error wrappers and stack traces
+    raw = raw.split(/\r?\n/)[0].trim();
+    raw = raw.replace(/^Error invoking remote method '[^']+':\s*/i, '');
+    raw = raw.replace(/^(?:Uncaught\s+)?(?:TypeError|RangeError|SyntaxError|Error):\s*/i, '').trim();
+
+    var upper = raw.toUpperCase();
+    if (upper === 'VAULT_LOCKED' || upper.indexOf('VAULT_LOCKED') !== -1) {
+      if (state.vault && !state.vault.locked) {
+        setTimeout(function () { refreshVaultStatus(); }, 0);
+      }
+      return ERROR_MESSAGES.VAULT_LOCKED[lang];
+    }
+
+    if (Object.prototype.hasOwnProperty.call(ERROR_MESSAGES, upper)) {
+      return ERROR_MESSAGES[upper][lang];
+    }
+
+    // Check embedded error codes or known system errors
+    for (var codeKey in ERROR_MESSAGES) {
+      if (Object.prototype.hasOwnProperty.call(ERROR_MESSAGES, codeKey) && upper.indexOf(codeKey) !== -1) {
+        return ERROR_MESSAGES[codeKey][lang];
+      }
+    }
+
+    if (/too many failed|locked out|try again in/i.test(raw)) {
+      return ERROR_MESSAGES.LOCKED_OUT[lang];
+    }
+
+    // Never expose raw ALL_CAPS_ERROR_CODES or internal stack/module details
+    if (/^[A-Z0-9_]{3,}$/.test(raw) || /at\s+\S+\s+\(|node_modules|electron\/js2c/i.test(raw)) {
+      return genericFallback;
+    }
+
+    return raw;
   }
 
-  /* ---------- Persian Date & Digits ---------- */
+  function errMsg(err, fallbackText) {
+    return friendlyErrorMessage(err, fallbackText);
+  }
+
+  function formatBytes(bytes) {
+    var b = Number(bytes) || 0;
+    if (b <= 0) return currentLang === 'en' ? '0 MB' : '۰ MB';
+    if (b < 1024 * 1024) return toDigits(Math.max(1, Math.round(b / 1024))) + ' KB';
+    if (b < 1024 * 1024 * 1024) return toDigits((b / (1024 * 1024)).toFixed(1)) + ' MB';
+    return toDigits((b / (1024 * 1024 * 1024)).toFixed(2)) + ' GB';
+  }
+
+  /* ---------- Date & Digits ---------- */
 
   var faFormatter = null;
   var faDateOnly = null;
@@ -532,10 +1074,10 @@
     }
     if (min < 1) return 'لحظاتی پیش';
     if (min < 60) return toDigits(min) + ' دقیقه پیش';
-    var h = Math.floor(min / 60);
-    if (h < 24) return toDigits(h) + ' ساعت پیش';
-    var days = Math.floor(h / 24);
-    if (days < 30) return toDigits(days) + ' روز پیش';
+    var h2 = Math.floor(min / 60);
+    if (h2 < 24) return toDigits(h2) + ' ساعت پیش';
+    var days2 = Math.floor(h2 / 24);
+    if (days2 < 30) return toDigits(days2) + ' روز پیش';
     return formatFaDateShort(ts);
   }
 
@@ -544,20 +1086,20 @@
   function toast(message, type) {
     var container = $('toastContainer');
     if (!container) return;
-    var t = el('div', 'toast toast-' + (type || 'info'));
-    t.appendChild(el('span', 'toast-dot'));
-    t.appendChild(el('span', 'toast-msg', String(message || '')));
+    var item = el('div', 'toast toast-' + (type || 'info'));
+    item.appendChild(el('span', 'toast-dot'));
+    item.appendChild(el('span', 'toast-msg', String(message || '')));
     var close = el('button', 'toast-close', '×');
     close.type = 'button';
-    close.setAttribute('aria-label', 'بستن');
-    close.addEventListener('click', function () { t.remove(); });
-    t.appendChild(close);
-    container.appendChild(t);
-    requestAnimationFrame(function () { t.classList.add('show'); });
+    close.setAttribute('aria-label', t('close'));
+    close.addEventListener('click', function () { item.remove(); });
+    item.appendChild(close);
+    container.appendChild(item);
+    requestAnimationFrame(function () { item.classList.add('show'); });
     setTimeout(function () {
-      t.classList.remove('show');
-      setTimeout(function () { t.remove(); }, 300);
-    }, 4000);
+      item.classList.remove('show');
+      setTimeout(function () { item.remove(); }, 300);
+    }, 4200);
   }
 
   /* ---------- Modal Helpers ---------- */
@@ -577,7 +1119,6 @@
     var msgEl = $('confirmMessage');
     var yesBtn = $('btnConfirmOk');
     var noBtn = $('btnConfirmCancel');
-
     var closeBtn = $('confirmModalClose');
 
     if (!overlay || !yesBtn || !noBtn) {
@@ -595,9 +1136,6 @@
     showOverlay(overlay);
     setTimeout(function () { try { yesBtn.focus(); } catch (_) {} }, 30);
 
-    // Re-entrancy guard: opening a second confirm while one is open resolves
-    // the previous one as "cancelled" — otherwise both dialogs' listeners
-    // stay attached and one click resolves both (e.g. double delete/wipe).
     if (state._confirmOpen) {
       try { state._confirmCancelPrev(); } catch (_) {}
     }
@@ -633,7 +1171,235 @@
     });
   }
 
-  /* ---------- Profile Modal ---------- */
+  /* ---------- Vault / Master Password App Lock ---------- */
+
+  function renderVaultLockUI() {
+    var v = state.vault || { configured: false, locked: false };
+    var overlay = $('appLockOverlay');
+    var appRoot = $('appRoot');
+    var lockBtnHeader = $('btnLockNowHeader');
+    var lockPill = $('lockStatusPill');
+
+    if (v.configured && v.locked) {
+      if (overlay) showOverlay(overlay);
+      if (appRoot) appRoot.setAttribute('aria-hidden', 'true');
+      setTimeout(function () {
+        var inp = $('appLockPasswordInput');
+        if (inp) { try { inp.focus(); } catch (_) {} }
+      }, 40);
+    } else {
+      if (overlay) hideOverlay(overlay);
+      if (appRoot) appRoot.removeAttribute('aria-hidden');
+    }
+
+    if (lockBtnHeader) lockBtnHeader.hidden = !(v.configured && !v.locked);
+
+    if (lockPill) {
+      clearEl(lockPill);
+      lockPill.classList.toggle('pill-on', !!v.configured);
+      lockPill.appendChild(document.createTextNode(v.configured ? t('lockEnabledPill') : ('🔓 ' + t('lockNotConfigured'))));
+    }
+
+    // Security Center Lock tab elements
+    var badge = $('secLockStateBadge');
+    var btnLockNow = $('btnSecLockNow');
+    var curPassWrap = $('secCurrentPassWrap');
+    var disableBox = $('secDisablePassBox');
+    var setPassTitle = $('secSetPassTitle');
+
+    if (badge) {
+      badge.classList.remove('status-ok', 'status-warn', 'status-checking');
+      if (v.configured) {
+        badge.classList.add('status-ok');
+        badge.textContent = currentLang === 'en' ? 'Active (Protected)' : 'فعال (محافظت‌شده)';
+      } else {
+        badge.classList.add('status-warn');
+        badge.textContent = currentLang === 'en' ? 'Not Configured' : 'تنظیم نشده';
+      }
+    }
+    if (btnLockNow) btnLockNow.hidden = !(v.configured && !v.locked);
+    if (curPassWrap) curPassWrap.hidden = !v.configured;
+    if (disableBox) disableBox.hidden = !v.configured;
+    if (setPassTitle) {
+      setPassTitle.textContent = v.configured
+        ? (currentLang === 'en' ? 'Change Master Password' : 'تغییر گذرواژه اصلی')
+        : t('secSetPassTitle');
+    }
+  }
+
+  function refreshVaultStatus() {
+    var a = api();
+    if (!a || typeof a.getVaultStatus !== 'function') {
+      state.vault = { configured: false, locked: false };
+      renderVaultLockUI();
+      return Promise.resolve(state.vault);
+    }
+    return a.getVaultStatus().then(function (res) {
+      state.vault = res || { configured: false, locked: false };
+      renderVaultLockUI();
+      return state.vault;
+    }).catch(function () {
+      state.vault = { configured: false, locked: false };
+      renderVaultLockUI();
+      return state.vault;
+    });
+  }
+
+  function handleUnlockSubmit(e) {
+    if (e) e.preventDefault();
+    if (state._unlockingVault) return;
+    var a = api();
+    if (!a || typeof a.unlockVault !== 'function') return;
+    var inp = $('appLockPasswordInput');
+    var errEl = $('appLockError');
+    var btn = $('btnAppUnlock');
+    var password = inp ? inp.value : '';
+
+    if (!password) {
+      if (errEl) {
+        errEl.textContent = currentLang === 'en' ? 'Please enter your Master Password.' : 'لطفاً گذرواژه اصلی را وارد کنید.';
+        errEl.hidden = false;
+      }
+      return;
+    }
+
+    state._unlockingVault = true;
+    if (btn) btn.disabled = true;
+    a.unlockVault(password).then(function (res) {
+      state._unlockingVault = false;
+      if (btn) btn.disabled = false;
+      if (res && res.ok && !res.locked) {
+        if (inp) inp.value = '';
+        if (errEl) { errEl.hidden = true; errEl.textContent = ''; }
+        state.vault = { configured: true, locked: false };
+        renderVaultLockUI();
+        toast(currentLang === 'en' ? 'Workspace unlocked.' : 'قفل فضای کاری باز شد.', 'success');
+        loadWorkspaceData();
+      } else {
+        if (errEl) {
+          errEl.textContent = friendlyErrorMessage(res && res.error, currentLang === 'en' ? 'Invalid Master Password.' : 'گذرواژه اصلی نادرست است.');
+          errEl.hidden = false;
+        }
+        if (inp) { inp.select(); inp.focus(); }
+      }
+    }).catch(function (err) {
+      state._unlockingVault = false;
+      if (btn) btn.disabled = false;
+      if (errEl) {
+        errEl.textContent = friendlyErrorMessage(err);
+        errEl.hidden = false;
+      }
+    });
+  }
+
+  function handleLockWorkspace() {
+    if (state._lockingVault) return;
+    var a = api();
+    if (!a || typeof a.lockVault !== 'function') return;
+    state._lockingVault = true;
+    var btn1 = $('btnLockNowHeader');
+    var btn2 = $('btnSecLockNow');
+    if (btn1) btn1.disabled = true;
+    if (btn2) btn2.disabled = true;
+    a.lockVault().then(function (res) {
+      state._lockingVault = false;
+      if (btn1) btn1.disabled = false;
+      if (btn2) btn2.disabled = false;
+      if (res && res.locked) {
+        state.vault = { configured: true, locked: true };
+        state.profiles = [];
+        state.proxies = [];
+        state.selectedIds = [];
+        state.storageMap = {};
+        state.auditLogs = [];
+        closeProfileModal();
+        closeProxyManagerModal();
+        closeCookieModal();
+        closeSecurityCenterModal();
+        renderProfiles();
+        renderVaultLockUI();
+      }
+    }).catch(function (err) {
+      state._lockingVault = false;
+      if (btn1) btn1.disabled = false;
+      if (btn2) btn2.disabled = false;
+      toast(friendlyErrorMessage(err), 'error');
+    });
+  }
+
+  function handleSetMasterPassword() {
+    if (state._savingMasterPass) return;
+    var a = api();
+    if (!a || typeof a.setVaultPassword !== 'function') return;
+    var cur = ($('secCurrentPass') || {}).value || '';
+    var next = ($('secNewPass') || {}).value || '';
+    var confirm = ($('secConfirmPass') || {}).value || '';
+    var btn = $('btnSetMasterPassword');
+
+    if (state.vault.configured && !cur) {
+      toast(currentLang === 'en' ? 'Enter your current Master Password.' : 'گذرواژه فعلی را وارد کنید.', 'error');
+      return;
+    }
+    if (next.length < 4) {
+      toast(currentLang === 'en' ? 'Password must be at least 4 characters.' : 'گذرواژه باید حداقل ۴ کاراکتر باشد.', 'error');
+      return;
+    }
+    if (next !== confirm) {
+      toast(currentLang === 'en' ? 'Passwords do not match.' : 'گذرواژه و تکرار آن یکسان نیستند.', 'error');
+      return;
+    }
+
+    state._savingMasterPass = true;
+    if (btn) btn.disabled = true;
+    a.setVaultPassword(next, state.vault.configured ? cur : undefined).then(function (res) {
+      state._savingMasterPass = false;
+      if (btn) btn.disabled = false;
+      if (res && res.ok) {
+        if ($('secCurrentPass')) $('secCurrentPass').value = '';
+        if ($('secNewPass')) $('secNewPass').value = '';
+        if ($('secConfirmPass')) $('secConfirmPass').value = '';
+        toast(currentLang === 'en' ? 'Master Password saved.' : 'گذرواژه اصلی با موفقیت تنظیم شد.', 'success');
+        refreshVaultStatus();
+      } else {
+        toast(friendlyErrorMessage(res && res.error, currentLang === 'en' ? 'Failed to set Master Password.' : 'خطا در تنظیم گذرواژه.'), 'error');
+      }
+    }).catch(function (err) {
+      state._savingMasterPass = false;
+      if (btn) btn.disabled = false;
+      toast(friendlyErrorMessage(err), 'error');
+    });
+  }
+
+  function handleDisableMasterPassword() {
+    if (state._disablingMasterPass) return;
+    var a = api();
+    if (!a || typeof a.disableVault !== 'function') return;
+    var cur = ($('secDisablePassInput') || {}).value || '';
+    var btn = $('btnDisableMasterPassword');
+    if (!cur) {
+      toast(currentLang === 'en' ? 'Enter your current Master Password.' : 'گذرواژه فعلی را وارد کنید.', 'error');
+      return;
+    }
+    state._disablingMasterPass = true;
+    if (btn) btn.disabled = true;
+    a.disableVault(cur).then(function (res) {
+      state._disablingMasterPass = false;
+      if (btn) btn.disabled = false;
+      if (res && res.ok) {
+        if ($('secDisablePassInput')) $('secDisablePassInput').value = '';
+        toast(currentLang === 'en' ? 'Master Password lock disabled.' : 'قفل برنامه غیرفعال شد.', 'info');
+        refreshVaultStatus();
+      } else {
+        toast(friendlyErrorMessage(res && res.error, currentLang === 'en' ? 'Invalid password.' : 'گذرواژه نادرست است.'), 'error');
+      }
+    }).catch(function (err) {
+      state._disablingMasterPass = false;
+      if (btn) btn.disabled = false;
+      toast(friendlyErrorMessage(err), 'error');
+    });
+  }
+
+  /* ---------- Profile Modal & Fingerprint Helpers ---------- */
 
   function selectedColor() {
     var checked = document.querySelector('input[name="color"]:checked');
@@ -651,23 +1417,37 @@
     if (!matched && radios.length) radios[0].checked = true;
   }
 
-  // ======= Google/Gmail Safe Persona Generator =======
-  function generateGoogleSafePersona() {
-    // OS: Windows 11 or 10 (native host match to avoid font/DirectWrite leaks)
-    var osList = ['windows', 'windows10'];
-    var os = osList[Math.floor(Math.random() * osList.length)];
-    $('fpOs').value = os;
+  function setSelectValueSafe(selectEl, targetVal, createIfMissingLabel) {
+    if (!selectEl) return false;
+    for (var i = 0; i < selectEl.options.length; i++) {
+      if (selectEl.options[i].value === targetVal) {
+        selectEl.value = targetVal;
+        return true;
+      }
+    }
+    if (createIfMissingLabel) {
+      var opt = document.createElement('option');
+      opt.value = targetVal;
+      opt.textContent = createIfMissingLabel;
+      selectEl.appendChild(opt);
+      selectEl.value = targetVal;
+      return true;
+    }
+    return false;
+  }
 
-    // High-trust NVIDIA Direct3D11 GPUs (most common on real Windows desktops)
+  function generateGoogleSafePersona() {
+    var isEn = currentLang === 'en';
+    var osList = ['windows', 'windows10'];
+    $('fpOs').value = osList[Math.floor(Math.random() * osList.length)];
+
     var safeGpus = ['nvidia-rtx4070', 'nvidia-rtx3060', 'nvidia-rtx4060ti', 'nvidia-rtx3070'];
     $('fpGpu').value = safeGpus[Math.floor(Math.random() * safeGpus.length)];
-
-    // Standard desktop specs
     $('fpResolution').value = '1920x1080';
     $('fpCores').value = '8';
     $('fpMemory').value = '16';
+    state.editingSeed = Math.floor(Math.random() * 900000) + 100000;
 
-    // Captcha Safe ON, all noise OFF (zero Lying-Canvas risk)
     if ($('fpCaptchaSafe')) $('fpCaptchaSafe').checked = true;
     $('fpCanvasNoise').checked = false;
     $('fpAudioNoise').checked = false;
@@ -675,31 +1455,54 @@
     $('fpWebrtcProtection').checked = true;
     if ($('fpDnsProtection')) $('fpDnsProtection').checked = true;
 
-    // Sync timezone/language with proxy if proxy has geo data
     var proxyEnabled = $('proxyEnabled');
-    if (proxyEnabled && proxyEnabled.checked) {
-      var proxyHost = ($('proxyHost') || {}).value;
-      if (proxyHost) {
-        // Auto-detect from proxy IP after persona set
-        handleAutoDetectIp();
-        toast('✨ پرسونای امن گوگل/جیمیل تنظیم شد — تایم‌زون از پروکسی هماهنگ می‌شود...', 'success');
-        updateHarmonyStatus();
-        return;
-      }
+    var proxyHost = ($('proxyHost') || {}).value ? $('proxyHost').value.trim() : '';
+    var proxyPort = parseInt(($('proxyPort') || {}).value || '', 10);
+    if (proxyEnabled && proxyEnabled.checked && proxyHost && Number.isInteger(proxyPort) && proxyPort >= 1 && proxyPort <= 65535) {
+      handleAutoDetectIp();
+      toast(isEn
+        ? '✨ Google & Gmail Safe persona applied — syncing timezone from proxy...'
+        : '✨ پرسونای امن گوگل/جیمیل تنظیم شد — تایم‌زون از پروکسی هماهنگ می‌شود...', 'success');
+      updateHarmonyStatus();
+      return;
     }
 
-    // Default to US East timezone
     $('fpTimezone').value = 'America/New_York';
     $('fpLanguage').value = 'en-US';
-
-    toast('✨ پرسونای امن گوگل/جیمیل تنظیم شد — Canvas Noise خاموش، GPU سازگار.', 'success');
+    toast(isEn
+      ? '✨ Google & Gmail Safe persona applied — Canvas noise disabled, GPU harmonized.'
+      : '✨ پرسونای امن گوگل/جیمیل تنظیم شد — Canvas Noise خاموش، GPU سازگار.', 'success');
     updateHarmonyStatus();
   }
 
-  // ======= Live Harmony Status Checker =======
+  function generateWhoerVpnSafePersona() {
+    var isEn = currentLang === 'en';
+    $('fpOs').value = 'linux';
+    var linuxGpus = ['nvidia-rtx3060', 'intel-iris-xe', 'amd-rx7800'];
+    $('fpGpu').value = linuxGpus[Math.floor(Math.random() * linuxGpus.length)];
+    $('fpResolution').value = '1920x1080';
+    $('fpCores').value = '8';
+    $('fpMemory').value = '16';
+    state.editingSeed = Math.floor(Math.random() * 900000) + 100000;
+
+    if ($('fpCaptchaSafe')) $('fpCaptchaSafe').checked = true;
+    $('fpCanvasNoise').checked = false;
+    $('fpAudioNoise').checked = false;
+    $('fpWebglNoise').checked = false;
+    $('fpWebrtcProtection').checked = true;
+    if ($('fpDnsProtection')) $('fpDnsProtection').checked = true;
+
+    toast(isEn
+      ? '🛡️ Whoer & VPN 100% Linux persona applied — syncing IP & timezone...'
+      : '🛡️ پرسونای لینوکسی Whoer و VPN ۱۰۰٪ اعمال شد — در حال همگام‌سازی آی‌پی و تایم‌زون...', 'success');
+    handleAutoDetectIp();
+    updateHarmonyStatus();
+  }
+
   function updateHarmonyStatus() {
     var box = $('fpHarmonyBox');
     if (!box) return;
+    var isEn = currentLang === 'en';
 
     var iconEl = $('fpHarmonyIcon');
     var titleEl = $('fpHarmonyTitle');
@@ -710,90 +1513,121 @@
     var os = ($('fpOs') || {}).value || 'windows';
     var gpu = ($('fpGpu') || {}).value || '';
 
-    // Check 1: OS vs GPU vendor consistency
     var isMacOs = os === 'mac';
     var isAppleGpu = gpu.indexOf('apple-') === 0;
     if (isMacOs && !isAppleGpu) {
-      warnings.push('سیستم عامل macOS با کارت گرافیک غیر Apple سازگار نیست — فونت‌ها و DirectWrite لو می‌رود.');
+      warnings.push(isEn
+        ? 'macOS is incompatible with non-Apple GPUs — DirectWrite & fonts will leak.'
+        : 'سیستم عامل macOS با کارت گرافیک غیر Apple سازگار نیست — فونت‌ها و DirectWrite لو می‌رود.');
     }
     if (!isMacOs && isAppleGpu) {
-      warnings.push('کارت گرافیک Apple Silicon فقط روی macOS طبیعی است — روی ویندوز/لینوکس فوراً شناسایی می‌شود.');
+      warnings.push(isEn
+        ? 'Apple Silicon GPUs only appear on macOS — immediately flagged on Windows/Linux.'
+        : 'کارت گرافیک Apple Silicon فقط روی macOS طبیعی است — روی ویندوز/لینوکس فوراً شناسایی می‌شود.');
     }
-
-    // Check 2: macOS on Windows host = font leak
     if (isMacOs) {
-      warnings.push('اجرای macOS روی هاست ویندوز: فونت‌های Segoe UI و Calibri به جای San Francisco لو می‌روند (Silent Flag).');
+      warnings.push(isEn
+        ? 'Running macOS persona on Windows host exposes Windows system fonts (Segoe UI/Calibri).'
+        : 'اجرای macOS روی هاست ویندوز: فونت‌های Segoe UI و Calibri به جای San Francisco لو می‌روند.');
     }
 
-    // Check 3: Canvas Noise + CaptchaSafe conflict
     var captchaSafe = $('fpCaptchaSafe') ? $('fpCaptchaSafe').checked : true;
     var canvasNoise = $('fpCanvasNoise') ? $('fpCanvasNoise').checked : false;
     if (!captchaSafe && canvasNoise) {
-      warnings.push('Canvas Noise بدون CaptchaSafe ممکن است توسط Cloudflare Turnstile شناسایی شود.');
+      warnings.push(isEn
+        ? 'Canvas noise without Captcha Safe mode can be flagged by Cloudflare Turnstile and Google BotGuard.'
+        : 'Canvas Noise بدون CaptchaSafe ممکن است توسط کلودفلر و گوگل شناسایی شود.');
     }
 
-    // Check 4: Timezone vs proxy hint (if proxy has been tested with timezone)
-    // This is a soft check based on the form state
     var fpTimezone = ($('fpTimezone') || {}).value || '';
     var fpLanguage = ($('fpLanguage') || {}).value || '';
 
-    // Check language vs timezone basic consistency
-    if (fpTimezone.indexOf('Europe/Istanbul') !== -1 && fpLanguage !== 'tr-TR') {
-      warnings.push('تایم‌زون ترکیه (استانبول) با زبان ' + fpLanguage + ' هماهنگ نیست — پیشنهاد: tr-TR');
+    if (fpTimezone.indexOf('Europe/Istanbul') !== -1 && fpLanguage !== 'tr-TR' && fpLanguage !== 'en-US') {
+      warnings.push(isEn
+        ? 'Turkey timezone (Istanbul) mismatches language ' + fpLanguage + ' — suggested: tr-TR.'
+        : 'تایم‌زون ترکیه (استانبول) با زبان ' + fpLanguage + ' هماهنگ نیست — پیشنهاد: tr-TR');
     }
-    if (fpTimezone.indexOf('Asia/Tehran') !== -1 && fpLanguage !== 'fa-IR') {
-      warnings.push('تایم‌زون ایران (تهران) با زبان ' + fpLanguage + ' هماهنگ نیست — پیشنهاد: fa-IR');
+    if (fpTimezone.indexOf('Asia/Tehran') !== -1 && fpLanguage !== 'fa-IR' && fpLanguage !== 'en-US') {
+      warnings.push(isEn
+        ? 'Iran timezone (Tehran) mismatches language ' + fpLanguage + ' — suggested: fa-IR.'
+        : 'تایم‌زون ایران (تهران) با زبان ' + fpLanguage + ' هماهنگ نیست — پیشنهاد: fa-IR');
     }
     if (fpTimezone.indexOf('Europe/Berlin') !== -1 && fpLanguage !== 'de-DE' && fpLanguage !== 'en-US') {
-      warnings.push('تایم‌زون آلمان (برلین) با زبان ' + fpLanguage + ' ممکن است ناسازگار باشد.');
+      warnings.push(isEn
+        ? 'Germany timezone (Berlin) may conflict with language ' + fpLanguage + '.'
+        : 'تایم‌زون آلمان (برلین) با زبان ' + fpLanguage + ' ممکن است ناسازگار باشد.');
+    }
+    if (state._lastTestedProxyTz && fpTimezone && fpTimezone !== 'system' && state._lastTestedProxyTz !== fpTimezone) {
+      warnings.push(isEn
+        ? 'Profile timezone (' + fpTimezone + ') differs from tested proxy timezone (' + state._lastTestedProxyTz + ').'
+        : 'تایم‌زون پروفایل (' + fpTimezone + ') با تایم‌زون پروکسی تست‌شده (' + state._lastTestedProxyTz + ') متفاوت است.');
+    }
+    if (state._detectedLinuxExit && (os === 'windows' || os === 'windows10')) {
+      warnings.push(isEn
+        ? 'TCP/IP exit looks like a Linux proxy/VPN server (TTL=64): select Linux OS (or click "Whoer & VPN 100%") to avoid Whoer OS mismatch.'
+        : 'سرور خروجی VPN/پروکسی شما لینوکسی است (TTL=64): برای رفع خطای Whoer سیستم‌عامل را روی Linux بگذارید یا دکمه «Whoer و VPN ۱۰۰٪» را بزنید.');
     }
 
     if (warnings.length === 0) {
       box.className = 'harmony-status-box harmony-ok';
       if (iconEl) iconEl.textContent = '🛡️';
-      if (titleEl) titleEl.textContent = 'هماهنگی مشخصات: کامل و طبیعی ✓';
-      if (descEl) descEl.textContent = 'سیستم عامل، کارت گرافیک، تایم‌زون و موتور صوتی بدون هیچ تناقضی تنظیم شده‌اند.';
-      if (badgeEl) badgeEl.textContent = 'ایده‌آل برای گوگل و کلودفلر';
+      if (titleEl) titleEl.textContent = isEn ? 'Fingerprint Harmony: 100% Consistent ✓' : 'هماهنگی مشخصات: کامل و طبیعی ✓';
+      if (descEl) descEl.textContent = isEn
+        ? 'OS, GPU, timezone, and audio profile are aligned without contradictions.'
+        : 'سیستم عامل، کارت گرافیک، تایم‌زون و موتور صوتی بدون هیچ تناقضی تنظیم شده‌اند.';
+      if (badgeEl) badgeEl.textContent = isEn ? 'Ideal for Google & Cloudflare' : 'ایده‌آل برای گوگل و کلودفلر';
     } else {
       box.className = 'harmony-status-box harmony-warn';
       if (iconEl) iconEl.textContent = '⚠️';
-      if (titleEl) titleEl.textContent = 'هشدار: ' + warnings.length + ' ناسازگاری شناسایی شد';
-      if (descEl) descEl.innerHTML = warnings.map(function (w) { return '• ' + escapeHtml(w); }).join('<br>');
-      if (badgeEl) badgeEl.textContent = 'نیاز به اصلاح';
+      if (titleEl) titleEl.textContent = isEn
+        ? ('Warning: ' + warnings.length + ' mismatch(es) detected')
+        : ('هشدار: ' + toDigits(warnings.length) + ' ناسازگاری شناسایی شد');
+      if (descEl) {
+        clearEl(descEl);
+        warnings.forEach(function (w, idx) {
+          if (idx > 0) descEl.appendChild(document.createElement('br'));
+          descEl.appendChild(document.createTextNode('• ' + w));
+        });
+      }
+      if (badgeEl) badgeEl.textContent = isEn ? 'Needs Attention' : 'نیاز به اصلاح';
     }
   }
 
   function handleAutoDetectIp() {
     var a = api();
     if (!a || !a.detectIpInfo) return;
+    var isEn = currentLang === 'en';
     var btn = $('btnAutoDetectIp');
-    if (btn) { btn.disabled = true; btn.textContent = 'در حال استعلام…'; }
+    if (btn) { btn.disabled = true; btn.textContent = isEn ? 'Detecting…' : 'در حال استعلام…'; }
 
-    a.detectIpInfo()
+    var proxyPayload = null;
+    var proxyEnabled = $('proxyEnabled') && $('proxyEnabled').checked;
+    if (proxyEnabled) {
+      var host = ($('proxyHost') || {}).value ? $('proxyHost').value.trim() : '';
+      var port = parseInt(($('proxyPort') || {}).value || '', 10);
+      if (host && Number.isInteger(port) && port >= 1 && port <= 65535) {
+        proxyPayload = {
+          enabled: true,
+          type: ($('proxyType') || {}).value || 'http',
+          host: host,
+          port: port,
+          username: ($('proxyUser') || {}).value ? $('proxyUser').value.trim() : '',
+          password: ($('proxyPass') || {}).value ? $('proxyPass').value.trim() : ''
+        };
+      }
+    }
+
+    a.detectIpInfo(proxyPayload)
       .then(function (res) {
-        if (btn) { btn.disabled = false; btn.textContent = '⚡ تنظیم خودکار با آی‌پی'; }
+        if (btn) { btn.disabled = false; btn.textContent = t('btnAutoDetectIp'); }
         if (!res || !res.ok) {
-          toast('خطا در دریافت اطلاعات آی‌پی: ' + ((res && res.error) || 'ناموفق'), 'error');
+          toast(friendlyErrorMessage(res && res.error, isEn ? 'Failed to detect IP info.' : 'خطا در دریافت اطلاعات آی‌پی.'), 'error');
           return;
         }
+        state._detectedLinuxExit = !!(res.viaProxy || res.likelyLinuxExit);
         if (res.timezone) {
-          var tzSelect = $('fpTimezone');
-          if (tzSelect) {
-            var exists = false;
-            for (var i = 0; i < tzSelect.options.length; i++) {
-              if (tzSelect.options[i].value === res.timezone) {
-                exists = true;
-                break;
-              }
-            }
-            if (!exists) {
-              var opt = document.createElement('option');
-              opt.value = res.timezone;
-              opt.textContent = res.timezone + ' (' + (res.city || res.country || '') + ')';
-              tzSelect.appendChild(opt);
-            }
-            tzSelect.value = res.timezone;
-          }
+          if (res.viaProxy) state._lastTestedProxyTz = res.timezone;
+          setSelectValueSafe($('fpTimezone'), res.timezone, res.timezone + ' (' + (res.city || res.country || '') + ')');
         }
         if (res.countryCode) {
           var langSelect = $('fpLanguage');
@@ -802,14 +1636,19 @@
             else if (res.countryCode === 'IR') langSelect.value = 'fa-IR';
             else if (res.countryCode === 'DE') langSelect.value = 'de-DE';
             else if (res.countryCode === 'FR') langSelect.value = 'fr-FR';
+            else if (res.countryCode === 'RU') langSelect.value = 'ru-RU';
+            else if (res.countryCode === 'AE' || res.countryCode === 'SA') langSelect.value = 'ar-AE';
             else langSelect.value = 'en-US';
           }
         }
-        toast('منطقه زمانی با آی‌پی (' + res.ip + ' - ' + (res.city || '') + ' ' + (res.country || '') + ') هماهنگ شد.', 'success');
+        updateHarmonyStatus();
+        toast(isEn
+          ? ('Timezone synced with ' + (res.viaProxy ? 'proxy ' : '') + 'IP (' + res.ip + ' - ' + (res.city || '') + ' ' + (res.country || '') + ').')
+          : ('منطقه زمانی با آی‌پی ' + (res.viaProxy ? 'پروکسی ' : '') + '(' + res.ip + ' - ' + (res.city || '') + ' ' + (res.country || '') + ') هماهنگ شد.'), 'success');
       })
       .catch(function (err) {
-        if (btn) { btn.disabled = false; btn.textContent = '⚡ تنظیم خودکار با آی‌پی'; }
-        toast('خطا در ارتباط با سرور استعلام آی‌پی: ' + errMsg(err), 'error');
+        if (btn) { btn.disabled = false; btn.textContent = t('btnAutoDetectIp'); }
+        toast((isEn ? 'IP lookup error: ' : 'خطا در ارتباط با سرور استعلام آی‌پی: ') + errMsg(err), 'error');
       });
   }
 
@@ -845,20 +1684,158 @@
 
     var tzList = ['Europe/Istanbul', 'Europe/Berlin', 'Europe/London', 'Europe/Paris', 'Europe/Amsterdam', 'America/New_York', 'Asia/Tehran'];
     $('fpTimezone').value = tzList[Math.floor(Math.random() * tzList.length)];
-    $('fpLanguage').value = $('fpTimezone').value === 'Europe/Istanbul' ? 'tr-TR' : 'en-US';
+    $('fpLanguage').value = $('fpTimezone').value === 'Europe/Istanbul' ? 'tr-TR' : ($('fpTimezone').value === 'Asia/Tehran' ? 'fa-IR' : 'en-US');
 
+    state.editingSeed = Math.floor(Math.random() * 900000) + 100000;
     $('fpCaptchaSafe').checked = true;
-    $('fpCanvasNoise').checked = true;
-    $('fpAudioNoise').checked = true;
-    $('fpWebglNoise').checked = true;
+    $('fpCanvasNoise').checked = false;
+    $('fpAudioNoise').checked = false;
+    $('fpWebglNoise').checked = false;
     $('fpWebrtcProtection').checked = true;
     if ($('fpDnsProtection')) $('fpDnsProtection').checked = true;
 
-    toast('هویت دیجیتال تصادفی تنظیم شد.', 'info');
+    toast(currentLang === 'en' ? 'Random digital identity generated.' : 'هویت دیجیتال تصادفی تنظیم شد.', 'info');
   }
 
+  /* ---------- Multi-Tab Startup URLs & Extensions Editors ---------- */
+
+  function renderStartupUrlsEditor() {
+    var listEl = $('startupUrlsList');
+    if (!listEl) return;
+    clearEl(listEl);
+
+    if (!state.editingStartupUrls.length) {
+      state.editingStartupUrls = [''];
+    }
+
+    state.editingStartupUrls.forEach(function (urlVal, idx) {
+      var row = el('div', 'dynamic-list-row');
+      var inp = document.createElement('input');
+      inp.type = 'text';
+      inp.dir = 'ltr';
+      inp.inputMode = 'url';
+      inp.autocomplete = 'off';
+      inp.placeholder = idx === 0 ? 'https://www.google.com' : 'https://example.com';
+      inp.value = urlVal || '';
+      inp.addEventListener('input', function () {
+        state.editingStartupUrls[idx] = inp.value;
+      });
+      row.appendChild(inp);
+
+      if (state.editingStartupUrls.length > 1) {
+        var delBtn = el('button', 'btn btn-ghost btn-xs', '✕');
+        delBtn.type = 'button';
+        delBtn.title = t('deleteBtn');
+        delBtn.addEventListener('click', function () {
+          state.editingStartupUrls.splice(idx, 1);
+          renderStartupUrlsEditor();
+        });
+        row.appendChild(delBtn);
+      }
+      listEl.appendChild(row);
+    });
+  }
+
+  function renderExtensionsEditor() {
+    var listEl = $('extensionsList');
+    if (!listEl) return;
+    clearEl(listEl);
+
+    if (!state.editingExtensions.length) {
+      var empty = el('div', 'hint', currentLang === 'en' ? 'No custom unpacked extensions added.' : 'هیچ افزونه اختصاصی اضافه نشده است.');
+      listEl.appendChild(empty);
+      return;
+    }
+
+    state.editingExtensions.forEach(function (extPath, idx) {
+      var row = el('div', 'ext-item');
+      var pathSpan = el('span', 'ext-item-path', extPath);
+      pathSpan.title = extPath;
+      row.appendChild(pathSpan);
+
+      var rmBtn = el('button', 'btn btn-danger btn-xs', '✕');
+      rmBtn.type = 'button';
+      rmBtn.title = t('deleteBtn');
+      rmBtn.addEventListener('click', function () {
+        state.editingExtensions.splice(idx, 1);
+        renderExtensionsEditor();
+      });
+      row.appendChild(rmBtn);
+      listEl.appendChild(row);
+    });
+  }
+
+  function loadProfileActivityTimeline(profileId) {
+    var listEl = $('profileActivityList');
+    if (!listEl) return;
+    clearEl(listEl);
+    if (!profileId) {
+      listEl.appendChild(el('div', 'hint', currentLang === 'en' ? 'Save the profile first to view activity timeline.' : 'برای مشاهده تاریخچه فعالیت، ابتدا پروفایل را ذخیره کنید.'));
+      return;
+    }
+    var a = api();
+    if (!a || typeof a.listAuditLogs !== 'function') return;
+    listEl.appendChild(el('div', 'hint', currentLang === 'en' ? 'Loading timeline…' : 'در حال بارگذاری…'));
+    a.listAuditLogs({ profileId: profileId, limit: 100 }).then(function (logs) {
+      clearEl(listEl);
+      var rows = Array.isArray(logs) ? logs : [];
+      if (!rows.length) {
+        listEl.appendChild(el('div', 'hint', currentLang === 'en' ? 'No activity recorded for this profile yet.' : 'هنوز فعالیتی برای این پروفایل ثبت نشده است.'));
+        return;
+      }
+      rows.forEach(function (item) {
+        var lvl = item.level === 'warn' ? 'level-warn' : (item.level === 'security' ? 'level-security' : '');
+        var row = el('div', 'activity-item ' + lvl);
+        var main = el('div', 'activity-main');
+        main.appendChild(el('div', 'activity-action', item.action || 'event'));
+        if (item.details) main.appendChild(el('div', 'activity-details', item.details));
+        row.appendChild(main);
+        row.appendChild(el('div', 'activity-time', formatFaDate(item.ts)));
+        listEl.appendChild(row);
+      });
+    }).catch(function () {
+      clearEl(listEl);
+      listEl.appendChild(el('div', 'hint', currentLang === 'en' ? 'Failed to load activity.' : 'خطا در دریافت تاریخچه.'));
+    });
+  }
+
+  function refreshModalStorageBar(profile) {
+    var bar = $('modalStorageBar');
+    var usageEl = $('modalDiskUsageVal');
+    var cacheEl = $('modalCacheSizeVal');
+    if (!bar) return;
+
+    if (!profile || !profile.id || profile.saveData === false) {
+      bar.hidden = true;
+      return;
+    }
+    bar.hidden = false;
+    var cachedInfo = state.storageMap[profile.id];
+    if (cachedInfo && cachedInfo.ok) {
+      if (usageEl) usageEl.textContent = formatBytes(cachedInfo.totalBytes);
+      if (cacheEl) cacheEl.textContent = '(' + (currentLang === 'en' ? 'Cache: ' : 'کش: ') + formatBytes(cachedInfo.cacheBytes) + ')';
+    } else {
+      if (usageEl) usageEl.textContent = '…';
+      if (cacheEl) cacheEl.textContent = '';
+    }
+    var a = api();
+    if (a && typeof a.getProfileStorageInfo === 'function') {
+      a.getProfileStorageInfo(profile.id).then(function (info) {
+        if (info && info.ok) {
+          state.storageMap[profile.id] = info;
+          if (state.editingId === profile.id) {
+            if (usageEl) usageEl.textContent = formatBytes(info.totalBytes);
+            if (cacheEl) cacheEl.textContent = '(' + (currentLang === 'en' ? 'Cache: ' : 'کش: ') + formatBytes(info.cacheBytes) + ')';
+          }
+        }
+      }).catch(function () {});
+    }
+  }
+
+  /* ---------- Profile Modal Tabs & Open/Close ---------- */
+
   function switchModalTab(tabId) {
-    var tabs = document.querySelectorAll('.modal-tab-btn');
+    var tabs = document.querySelectorAll('#profileModal .modal-tab-btn');
     var panes = document.querySelectorAll('#profileForm .tab-pane');
     tabs.forEach(function (btn) {
       var isActive = btn.getAttribute('data-tab') === tabId;
@@ -870,6 +1847,9 @@
       pane.classList.toggle('active', isActive);
       pane.hidden = !isActive;
     });
+    if (tabId === 'tabActivity') {
+      loadProfileActivityTimeline(state.editingId);
+    }
   }
 
   function closeAllDropdowns() {
@@ -886,11 +1866,14 @@
     switchModalTab('tabGeneral');
     var titleEl = $('profileModalTitle');
     var nameInput = $('profileName');
-    var urlInput = $('startupUrl');
     var saveBtn = $('btnSaveProfile');
     var hiddenId = $('editingProfileId');
 
     state.editingId = mode === 'edit' && profile ? profile.id : null;
+    state.editingSeed = (mode === 'edit' && profile && profile.fingerprint && profile.fingerprint.seed) ? profile.fingerprint.seed : null;
+    state._lastTestedProxyTz = null;
+    state._detectedLinuxExit = !!(mode === 'edit' && profile && profile.proxy && profile.proxy.enabled);
+
     if (hiddenId) hiddenId.value = state.editingId || '';
     if (titleEl) titleEl.textContent = mode === 'edit' ? t('editTitle') : t('createTitle');
     if (saveBtn) saveBtn.textContent = mode === 'edit' ? t('saveEdit') : t('saveCreate');
@@ -914,16 +1897,39 @@
       nameInput.value = profile ? (profile.name || '') : '';
       updateCharCount();
     }
-    if (urlInput) urlInput.value = profile ? (profile.startupUrl || '') : '';
+
+    if ($('profileStatus')) {
+      var stVal = (profile && profile.status) || 'ready';
+      $('profileStatus').value = (stVal === 'review' || stVal === 'archived') ? stVal : 'ready';
+    }
+    if ($('profileGroup')) $('profileGroup').value = (profile && profile.group) || '';
+    if ($('profilePinned')) $('profilePinned').checked = !!(profile && profile.pinned);
+
+    // Multi-tab startup URLs
+    if (profile && Array.isArray(profile.startupUrls) && profile.startupUrls.length > 0) {
+      state.editingStartupUrls = profile.startupUrls.slice();
+    } else if (profile && profile.startupUrl) {
+      state.editingStartupUrls = [profile.startupUrl];
+    } else {
+      state.editingStartupUrls = [''];
+    }
+    renderStartupUrlsEditor();
+
+    // Custom extensions
+    state.editingExtensions = (profile && Array.isArray(profile.customExtensions)) ? profile.customExtensions.slice() : [];
+    renderExtensionsEditor();
+
     setSelectedColor((profile && profile.color) || COLORS[Math.floor(Math.random() * COLORS.length)]);
 
-    // Persistence, tags & notes
     var saveCheck = $('profileSaveData');
     if (saveCheck) saveCheck.checked = profile ? (profile.saveData !== false) : true;
     var tagsInput = $('profileTags');
-    if (tagsInput) tagsInput.value = (profile && Array.isArray(profile.tags)) ? profile.tags.join('، ') : '';
+    if (tagsInput) tagsInput.value = (profile && Array.isArray(profile.tags)) ? profile.tags.join(', ') : '';
     var notesInput = $('profileNotes');
     if (notesInput) notesInput.value = (profile && profile.notes) || '';
+
+    refreshModalStorageBar(profile);
+
     var proxyTestBadge = $('proxyTestResult');
     if (proxyTestBadge) {
       proxyTestBadge.hidden = true;
@@ -931,16 +1937,15 @@
       proxyTestBadge.textContent = '';
     }
 
-    // Fingerprint fields
     var fp = (profile && profile.fingerprint) || {};
     $('fpOs').value = fp.os || 'windows';
     var curRes = (fp.screenWidth && fp.screenHeight) ? (fp.screenWidth + 'x' + fp.screenHeight) : '1920x1080';
-    $('fpResolution').value = $('fpResolution').querySelector('option[value="' + curRes + '"]') ? curRes : '1920x1080';
+    if (!setSelectValueSafe($('fpResolution'), curRes, null)) {
+      $('fpResolution').value = '1920x1080';
+    }
 
     var curGpuKey = 'nvidia-rtx4070';
     var gpuMatched = false;
-    // Pass 1: exact model/renderer match — a vendor-only match must not win
-    // over the real GPU, otherwise editing+saving silently swaps the GPU.
     for (var k in GPU_MAP) {
       if (GPU_MAP[k].name === fp.webglGpuName || (fp.webglRenderer && GPU_MAP[k].renderer === fp.webglRenderer)) {
         curGpuKey = k;
@@ -948,7 +1953,6 @@
         break;
       }
     }
-    // Pass 2: vendor fallback only when nothing exact matched
     if (!gpuMatched) {
       for (var k2 in GPU_MAP) {
         if (GPU_MAP[k2].vendor === fp.webglVendor) {
@@ -959,8 +1963,11 @@
     }
     $('fpGpu').value = curGpuKey;
     $('fpCores').value = String(fp.hardwareConcurrency || 8);
-    $('fpMemory').value = String(fp.deviceMemory || 8);
-    $('fpTimezone').value = fp.timezone || 'America/New_York';
+    $('fpMemory').value = String(fp.deviceMemory || 16);
+
+    var targetTzVal = fp.timezone || 'America/New_York';
+    setSelectValueSafe($('fpTimezone'), targetTzVal, targetTzVal);
+
     $('fpLanguage').value = fp.language || 'en-US';
     if ($('fpCaptchaSafe')) $('fpCaptchaSafe').checked = fp.captchaSafe !== false;
     $('fpCanvasNoise').checked = fp.canvasNoise !== false;
@@ -969,7 +1976,6 @@
     $('fpWebrtcProtection').checked = fp.webrtcPolicy !== 'default';
     if ($('fpDnsProtection')) $('fpDnsProtection').checked = fp.dnsProtection !== false;
 
-    // Proxy fields
     var pxy = (profile && profile.proxy) || {};
     var proxyEnabled = $('proxyEnabled');
     var proxyWrap = $('proxyFieldsWrap');
@@ -980,13 +1986,7 @@
     $('proxyPort').value = pxy.port ? String(pxy.port) : '';
     $('proxyUser').value = pxy.username || '';
     $('proxyPass').value = pxy.password || '';
-
-    var badge = $('proxyTestResult');
-    if (badge) {
-      badge.hidden = true;
-      badge.className = 'proxy-test-badge';
-      badge.textContent = '';
-    }
+    if ($('proxyName')) $('proxyName').value = pxy.name || '';
 
     var matchedPrx = state.proxies.find(function (x) {
       return pxy.host && x.host.toLowerCase() === pxy.host.toLowerCase() && String(x.port) === String(pxy.port);
@@ -1018,41 +2018,45 @@
   function normalizeStartupUrl(raw) {
     var u = String(raw || '').trim();
     if (!u) return '';
-    // Reject scheme-like input (e.g. "javascript:alert(1)") before prefixing,
-    // so it can never become a bogus "https://javascript:..." URL.
-    if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(u) && !/^https?:\/\//i.test(u)) return '';
+    if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(u) && !/^https?:\/\//i.test(u)) return null;
     if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
-    return u;
+    try {
+      var parsed = new URL(u);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+      return parsed.href;
+    } catch (_) {
+      return null;
+    }
   }
 
   function saveProfileFromModal() {
+    if (state._savingProfile) return;
     var a = api();
     if (!a) return;
     var nameInput = $('profileName');
-    var urlInput = $('startupUrl');
     var saveBtn = $('btnSaveProfile');
     var name = nameInput ? nameInput.value.trim() : '';
-    var startupUrl = urlInput ? normalizeStartupUrl(urlInput.value) : '';
 
     if (!name) {
       toast(currentLang === 'en' ? 'Please enter profile name.' : 'نام مرورگر را وارد کنید.', 'error');
+      switchModalTab('tabGeneral');
       if (nameInput) nameInput.focus();
       return;
     }
-    if (startupUrl) {
-      try {
-        var parsed = new URL(startupUrl);
-        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-          toast(currentLang === 'en' ? 'Startup URL must start with http:// or https://' : 'آدرس شروع باید با http یا https باشد.', 'error');
-          return;
-        }
-      } catch (_) {
-        toast(currentLang === 'en' ? 'Invalid startup URL.' : 'آدرس شروع معتبر نیست.', 'error');
+
+    var cleanUrls = [];
+    for (var i = 0; i < state.editingStartupUrls.length; i++) {
+      var rawU = String(state.editingStartupUrls[i] || '').trim();
+      if (!rawU) continue;
+      var normU = normalizeStartupUrl(rawU);
+      if (!normU) {
+        toast(currentLang === 'en' ? ('Invalid startup URL: ' + rawU) : ('آدرس شروع معتبر نیست: ' + rawU), 'error');
+        switchModalTab('tabGeneral');
         return;
       }
+      cleanUrls.push(normU);
     }
 
-    // Proxy extraction
     var proxyObj = null;
     var proxyEnabled = $('proxyEnabled').checked;
     if (proxyEnabled) {
@@ -1061,11 +2065,13 @@
       var port = parseInt(portStr, 10);
       if (!host) {
         toast(currentLang === 'en' ? 'Please enter proxy host.' : 'آدرس هاست پروکسی را وارد کنید.', 'error');
+        switchModalTab('tabProxy');
         $('proxyHost').focus();
         return;
       }
       if (isNaN(port) || port < 1 || port > 65535) {
         toast(currentLang === 'en' ? 'Proxy port must be between 1 and 65535.' : 'پورت پروکسی باید عددی بین ۱ تا ۶۵۵۳۵ باشد.', 'error');
+        switchModalTab('tabProxy');
         $('proxyPort').focus();
         return;
       }
@@ -1075,11 +2081,11 @@
         host: host,
         port: port,
         username: $('proxyUser').value.trim(),
-        password: $('proxyPass').value.trim()
+        password: $('proxyPass').value.trim(),
+        name: ($('proxyName') || {}).value ? $('proxyName').value.trim() : ''
       };
     }
 
-    // Fingerprint extraction
     var resParts = ($('fpResolution').value || '1920x1080').split('x');
     var screenWidth = parseInt(resParts[0], 10) || 1920;
     var screenHeight = parseInt(resParts[1], 10) || 1080;
@@ -1087,22 +2093,38 @@
     var gpuInfo = GPU_MAP[gpuKey] || GPU_MAP['nvidia-rtx4070'];
     var os = $('fpOs').value || 'windows';
 
+    var engineMajor = (state.chromium && state.chromium.majorVersion) ? state.chromium.majorVersion : '136';
+    var uaSuffix = (state.chromium && state.chromium.isEdge) ? (' Edg/' + engineMajor + '.0.0.0') : '';
     var platform = 'Win32';
-    var userAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Safari/537.36';
+    var userAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/' + engineMajor + '.0.0.0 Safari/537.36' + uaSuffix;
     if (os === 'mac') {
       platform = 'MacIntel';
-      userAgent = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Safari/537.36';
+      userAgent = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/' + engineMajor + '.0.0.0 Safari/537.36' + uaSuffix;
     } else if (os === 'linux') {
       platform = 'Linux x86_64';
-      userAgent = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Safari/537.36';
-    } else if (os === 'windows10') {
-      platform = 'Win32';
-      userAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Safari/537.36';
+      userAgent = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/' + engineMajor + '.0.0.0 Safari/537.36' + uaSuffix;
     }
 
     var timezone = $('fpTimezone').value || 'America/New_York';
     var language = $('fpLanguage').value || 'en-US';
     var captchaSafe = $('fpCaptchaSafe') ? $('fpCaptchaSafe').checked : true;
+
+    var webglVendor = gpuInfo.vendor;
+    var webglRenderer = gpuInfo.renderer;
+    var webglGpuName = gpuInfo.name;
+    if (os === 'linux') {
+      if (webglVendor.indexOf('Apple') !== -1) {
+        webglVendor = 'Google Inc. (NVIDIA)';
+        webglGpuName = 'NVIDIA GeForce RTX 3060';
+        webglRenderer = 'ANGLE (NVIDIA, NVIDIA GeForce RTX 3060/PCIe/SSE2, OpenGL 4.6.0 NVIDIA 550.90.07)';
+      } else if (gpuKey.indexOf('intel-') === 0) {
+        webglRenderer = 'ANGLE (Intel, Mesa ' + webglGpuName + ' (ADL GT2), OpenGL 4.6)';
+      } else if (gpuKey.indexOf('amd-') === 0) {
+        webglRenderer = 'ANGLE (AMD, ' + webglGpuName + ' (radeonsi, navi32, LLVM 17.0.6, DRM 3.57, 6.8.0-45-generic), OpenGL 4.6)';
+      } else {
+        webglRenderer = 'ANGLE (NVIDIA, ' + webglGpuName + '/PCIe/SSE2, OpenGL 4.6.0 NVIDIA 550.90.07)';
+      }
+    }
 
     var fingerprintObj = {
       os: os,
@@ -1110,11 +2132,11 @@
       userAgent: userAgent,
       screenWidth: screenWidth,
       screenHeight: screenHeight,
-      webglVendor: gpuInfo.vendor,
-      webglRenderer: gpuInfo.renderer,
-      webglGpuName: gpuInfo.name,
+      webglVendor: webglVendor,
+      webglRenderer: webglRenderer,
+      webglGpuName: webglGpuName,
       hardwareConcurrency: parseInt($('fpCores').value, 10) || 8,
-      deviceMemory: parseInt($('fpMemory').value, 10) || 8,
+      deviceMemory: parseInt($('fpMemory').value, 10) || 16,
       canvasNoise: $('fpCanvasNoise').checked,
       audioNoise: $('fpAudioNoise').checked,
       webglNoise: $('fpWebglNoise').checked,
@@ -1123,18 +2145,26 @@
       dnsProtection: $('fpDnsProtection') ? $('fpDnsProtection').checked : true,
       timezone: timezone,
       language: language,
-      seed: Math.floor(Math.random() * 900000) + 100000
+      seed: state.editingSeed || (Math.floor(Math.random() * 900000) + 100000)
     };
 
     var saveData = $('profileSaveData') ? $('profileSaveData').checked : true;
     var tagsRaw = $('profileTags') ? $('profileTags').value : '';
-    var tags = tagsRaw.split(/[,،]/).map(function (t) { return t.trim(); }).filter(Boolean);
+    var tags = tagsRaw.split(/[,،]/).map(function (s) { return s.trim(); }).filter(Boolean);
     var notes = $('profileNotes') ? $('profileNotes').value.trim() : '';
+    var group = $('profileGroup') ? $('profileGroup').value.trim() : '';
+    var status = $('profileStatus') ? $('profileStatus').value : 'ready';
+    var pinned = $('profilePinned') ? $('profilePinned').checked : false;
 
     var payload = {
       name: name,
       color: selectedColor(),
-      startupUrl: startupUrl,
+      group: group,
+      status: status,
+      pinned: pinned,
+      startupUrl: cleanUrls[0] || '',
+      startupUrls: cleanUrls,
+      customExtensions: state.editingExtensions.slice(),
       saveData: saveData,
       tags: tags,
       notes: notes,
@@ -1142,8 +2172,10 @@
       fingerprint: fingerprintObj
     };
 
-    if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'در حال ذخیره…'; }
+    state._savingProfile = true;
+    if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = currentLang === 'en' ? 'Saving…' : 'در حال ذخیره…'; }
     var done = function () {
+      state._savingProfile = false;
       if (saveBtn) {
         saveBtn.disabled = false;
         saveBtn.textContent = state.editingId ? t('saveEdit') : t('saveCreate');
@@ -1155,51 +2187,81 @@
         .then(function (updated) {
           done();
           if (!updated) {
-            toast('مرورگر پیدا نشد.', 'error');
+            toast(currentLang === 'en' ? 'Profile not found.' : 'مرورگر پیدا نشد.', 'error');
             return loadProfiles();
           }
           closeProfileModal();
-          toast('تغییرات با موفقیت ذخیره شد.', 'success');
+          toast(currentLang === 'en' ? 'Changes saved successfully.' : 'تغییرات با موفقیت ذخیره شد.', 'success');
           return loadProfiles();
         })
         .catch(function (err) {
           done();
-          toast('خطا در ذخیره تغییرات: ' + errMsg(err), 'error');
+          toast((currentLang === 'en' ? 'Error saving changes: ' : 'خطا در ذخیره تغییرات: ') + errMsg(err), 'error');
         });
     } else {
       a.createProfile(payload)
         .then(function (created) {
           done();
           if (!created) {
-            toast('ساخت مرورگر ناموفق بود.', 'error');
+            toast(currentLang === 'en' ? 'Failed to create profile.' : 'ساخت مرورگر ناموفق بود.', 'error');
             return;
           }
           closeProfileModal();
-          toast('مرورگر جدید با هویت اختصاصی ساخته شد.', 'success');
+          toast(currentLang === 'en' ? 'Profile created with isolated identity.' : 'مرورگر جدید با هویت اختصاصی ساخته شد.', 'success');
           return loadProfiles();
         })
         .catch(function (err) {
           done();
-          toast('خطا در ساخت مرورگر: ' + errMsg(err), 'error');
+          toast((currentLang === 'en' ? 'Error creating profile: ' : 'خطا در ساخت مرورگر: ') + errMsg(err), 'error');
         });
     }
   }
 
   /* ---------- Data Loading ---------- */
 
+  function refreshStorageForProfiles() {
+    var a = api();
+    if (!a || typeof a.getProfileStorageInfo !== 'function') return;
+    state.profiles.forEach(function (p) {
+      if (p.saveData === false) return;
+      a.getProfileStorageInfo(p.id).then(function (info) {
+        if (info && info.ok) {
+          state.storageMap[p.id] = info;
+          var card = document.querySelector('.profile-card[data-id="' + p.id.replace(/"/g, '') + '"]');
+          if (card) {
+            var chip = card.querySelector('[data-chip="storage"]');
+            if (chip) {
+              chip.textContent = '💿 ' + formatBytes(info.totalBytes);
+              chip.title = (currentLang === 'en' ? 'Cache: ' : 'کش: ') + formatBytes(info.cacheBytes);
+            }
+          }
+        }
+      }).catch(function () {});
+    });
+  }
+
   function loadProfiles() {
     var a = api();
     if (!a) return Promise.resolve();
+    if (state.vault && state.vault.configured && state.vault.locked) return Promise.resolve();
     return a.listProfiles()
       .then(function (list) {
         state.profiles = Array.isArray(list) ? list : [];
-        renderTagsFilterBar();
-        return refreshActiveWindows().then(renderProfiles);
+        // Prune selectedIds to existing profiles
+        var idSet = {};
+        state.profiles.forEach(function (p) { idSet[p.id] = true; });
+        state.selectedIds = state.selectedIds.filter(function (id) { return !!idSet[id]; });
+
+        renderSidebarFilters();
+        return refreshActiveWindows().then(function () {
+          renderProfiles();
+          refreshStorageForProfiles();
+        });
       })
       .catch(function (err) {
-        toast('خطا در بارگذاری فهرست: ' + errMsg(err), 'error');
+        toast((currentLang === 'en' ? 'Error loading profiles: ' : 'خطا در بارگذاری فهرست: ') + errMsg(err), 'error');
         state.profiles = [];
-        renderTagsFilterBar();
+        renderSidebarFilters();
         renderProfiles();
       });
   }
@@ -1232,25 +2294,172 @@
       });
   }
 
-  /* ---------- Rendering ---------- */
+  function loadWorkspaceData() {
+    refreshChromiumStatus();
+    if (state.vault && state.vault.configured && state.vault.locked) {
+      renderProfiles();
+      return;
+    }
+    loadProfiles();
+    loadProxiesList();
+    refreshApiStatus();
+  }
+
+  /* ---------- Filtering & Sidebar ---------- */
+
+  function isProfileRunning(p) {
+    return state.activeIds.indexOf(p.id) !== -1;
+  }
 
   function filteredProfiles() {
     var q = state.query.trim().toLowerCase();
     var selTag = state.selectedTag;
+    var selGroup = state.selectedGroup;
+    var selStatus = state.selectedStatus;
+    var quick = state.quickFilter;
+
     return state.profiles.filter(function (p) {
-      if (selTag) {
-        if (!Array.isArray(p.tags) || p.tags.indexOf(selTag) === -1) {
-          return false;
+      if (quick === 'pinned' && !p.pinned) return false;
+
+      if (selGroup === '__ungrouped__') {
+        if (p.group && p.group.trim()) return false;
+      } else if (selGroup) {
+        if ((p.group || '').trim() !== selGroup) return false;
+      }
+
+      if (selStatus && selStatus !== 'all') {
+        if (selStatus === 'running') {
+          if (!isProfileRunning(p)) return false;
+        } else if (selStatus === 'ready') {
+          var st = p.status || 'ready';
+          if (st !== 'ready' && st !== 'active') return false;
+        } else {
+          if ((p.status || 'ready') !== selStatus) return false;
         }
       }
+
+      if (selTag) {
+        if (!Array.isArray(p.tags) || p.tags.indexOf(selTag) === -1) return false;
+      }
+
       if (!q) return true;
       var matchName = String(p.name || '').toLowerCase().includes(q);
+      var matchGroup = String(p.group || '').toLowerCase().includes(q);
+      var matchStatus = String(p.status || 'ready').toLowerCase().includes(q);
       var matchGpu = p.fingerprint && String(p.fingerprint.webglGpuName || '').toLowerCase().includes(q);
       var matchOs = p.fingerprint && String(p.fingerprint.os || '').toLowerCase().includes(q);
-      var matchTags = Array.isArray(p.tags) && p.tags.some(function (t) { return String(t || '').toLowerCase().includes(q); });
+      var matchProxy = p.proxy && p.proxy.enabled && String(p.proxy.host || '').toLowerCase().includes(q);
+      var matchTags = Array.isArray(p.tags) && p.tags.some(function (tg) { return String(tg || '').toLowerCase().includes(q); });
       var matchNotes = String(p.notes || '').toLowerCase().includes(q);
-      return matchName || matchGpu || matchOs || matchTags || matchNotes;
+      return matchName || matchGroup || matchStatus || matchGpu || matchOs || matchProxy || matchTags || matchNotes;
     });
+  }
+
+  function renderSidebarFilters() {
+    // Quick Counts
+    var total = state.profiles.length;
+    var pinnedCount = state.profiles.filter(function (p) { return !!p.pinned; }).length;
+    if ($('countAllProfiles')) $('countAllProfiles').textContent = toDigits(total);
+    if ($('countPinnedProfiles')) $('countPinnedProfiles').textContent = toDigits(pinnedCount);
+
+    var btnAll = $('btnFilterAll');
+    var btnPinned = $('btnFilterPinned');
+    if (btnAll) btnAll.classList.toggle('active', state.quickFilter === 'all' && !state.selectedGroup);
+    if (btnPinned) btnPinned.classList.toggle('active', state.quickFilter === 'pinned');
+
+    // Groups & Datalist
+    var groupsMap = {};
+    var ungroupedCount = 0;
+    state.profiles.forEach(function (p) {
+      var g = (p.group || '').trim();
+      if (g) groupsMap[g] = (groupsMap[g] || 0) + 1;
+      else ungroupedCount++;
+    });
+    var groups = Object.keys(groupsMap).sort();
+
+    var dl = $('groupSuggestions');
+    if (dl) {
+      clearEl(dl);
+      groups.forEach(function (g) {
+        var opt = document.createElement('option');
+        opt.value = g;
+        dl.appendChild(opt);
+      });
+    }
+
+    if (state.selectedGroup && state.selectedGroup !== '__ungrouped__' && groupsMap[state.selectedGroup] == null) {
+      state.selectedGroup = null;
+    }
+
+    var groupsListEl = $('groupsSidebarList');
+    if (groupsListEl) {
+      clearEl(groupsListEl);
+      var allGrpBtn = el('button', 'sidebar-nav-btn' + (!state.selectedGroup ? ' active' : ''));
+      allGrpBtn.type = 'button';
+      var lblAll = el('span');
+      lblAll.appendChild(document.createTextNode('📁 ' + t('allGroups')));
+      allGrpBtn.appendChild(lblAll);
+      allGrpBtn.appendChild(el('span', 'sidebar-count', toDigits(total)));
+      allGrpBtn.addEventListener('click', function () {
+        state.selectedGroup = null;
+        renderSidebarFilters();
+        renderProfiles();
+      });
+      groupsListEl.appendChild(allGrpBtn);
+
+      groups.forEach(function (grp) {
+        var isActive = state.selectedGroup === grp;
+        var btn = el('button', 'sidebar-nav-btn' + (isActive ? ' active' : ''));
+        btn.type = 'button';
+        var lbl = el('span');
+        lbl.textContent = '📂 ' + grp;
+        btn.appendChild(lbl);
+        btn.appendChild(el('span', 'sidebar-count', toDigits(groupsMap[grp])));
+        btn.addEventListener('click', function () {
+          state.selectedGroup = isActive ? null : grp;
+          renderSidebarFilters();
+          renderProfiles();
+        });
+        groupsListEl.appendChild(btn);
+      });
+
+      if (groups.length > 0 && ungroupedCount > 0) {
+        var isUng = state.selectedGroup === '__ungrouped__';
+        var uBtn = el('button', 'sidebar-nav-btn' + (isUng ? ' active' : ''));
+        uBtn.type = 'button';
+        var uLbl = el('span');
+        uLbl.textContent = '📄 ' + t('ungrouped');
+        uBtn.appendChild(uLbl);
+        uBtn.appendChild(el('span', 'sidebar-count', toDigits(ungroupedCount)));
+        uBtn.addEventListener('click', function () {
+          state.selectedGroup = isUng ? null : '__ungrouped__';
+          renderSidebarFilters();
+          renderProfiles();
+        });
+        groupsListEl.appendChild(uBtn);
+      }
+    }
+
+    // Status Counts & Active States
+    var counts = { all: total, ready: 0, running: 0, review: 0, archived: 0 };
+    state.profiles.forEach(function (p) {
+      if (isProfileRunning(p)) counts.running++;
+      var st = p.status || 'ready';
+      if (st === 'review') counts.review++;
+      else if (st === 'archived') counts.archived++;
+      else counts.ready++;
+    });
+
+    document.querySelectorAll('[data-status-count]').forEach(function (node) {
+      var key = node.getAttribute('data-status-count');
+      node.textContent = toDigits(counts[key] || 0);
+    });
+    document.querySelectorAll('[data-status-filter]').forEach(function (btn) {
+      var st = btn.getAttribute('data-status-filter');
+      btn.classList.toggle('active', state.selectedStatus === st);
+    });
+
+    renderTagsFilterBar();
   }
 
   function renderTagsFilterBar() {
@@ -1261,8 +2470,8 @@
     var tagCounts = {};
     state.profiles.forEach(function (p) {
       if (Array.isArray(p.tags)) {
-        p.tags.forEach(function (t) {
-          var trimmed = String(t || '').trim();
+        p.tags.forEach(function (tg) {
+          var trimmed = String(tg || '').trim();
           if (trimmed) tagCounts[trimmed] = (tagCounts[trimmed] || 0) + 1;
         });
       }
@@ -1271,18 +2480,16 @@
     var tags = Object.keys(tagCounts).sort();
     if (tags.length === 0) {
       bar.hidden = true;
-      listEl.innerHTML = '';
+      clearEl(listEl);
       state.selectedTag = null;
       return;
     }
-    // Drop a stale selection: if the selected tag no longer exists on any
-    // profile, reset it so the grid isn't silently filtered to empty.
     if (state.selectedTag && tagCounts[state.selectedTag] == null) {
       state.selectedTag = null;
     }
 
     bar.hidden = false;
-    listEl.innerHTML = '';
+    clearEl(listEl);
 
     var allBtn = el('button', 'tag-filter-btn' + (!state.selectedTag ? ' active' : ''), t('all') + ' (' + toDigits(state.profiles.length) + ')');
     allBtn.type = 'button';
@@ -1306,14 +2513,82 @@
     });
   }
 
+  function updateBulkToolbarUI(visibleList) {
+    var toolbar = $('bulkToolbar');
+    var countBadge = $('bulkSelectedCount');
+    var selectAllChk = $('chkSelectAllProfiles');
+    var rrBtn = $('btnRoundRobinAssignProxies');
+    var selectedCount = state.selectedIds.length;
+
+    if (toolbar) toolbar.hidden = selectedCount === 0;
+    if (countBadge) {
+      countBadge.textContent = currentLang === 'en'
+        ? (selectedCount + ' selected')
+        : (toDigits(selectedCount) + ' مورد انتخاب‌شده');
+    }
+    if (rrBtn) rrBtn.hidden = selectedCount === 0;
+    if ($('proxyBulkAssignHint')) {
+      $('proxyBulkAssignHint').textContent = selectedCount > 0
+        ? (currentLang === 'en' ? (selectedCount + ' profile(s) selected for assignment') : (toDigits(selectedCount) + ' پروفایل برای تخصیص انتخاب شده‌اند'))
+        : '';
+    }
+
+    if (selectAllChk) {
+      var list = visibleList || filteredProfiles();
+      if (!list.length) {
+        selectAllChk.checked = false;
+        selectAllChk.indeterminate = false;
+      } else {
+        var allChecked = list.every(function (p) { return state.selectedIds.indexOf(p.id) !== -1; });
+        var someChecked = list.some(function (p) { return state.selectedIds.indexOf(p.id) !== -1; });
+        selectAllChk.checked = allChecked;
+        selectAllChk.indeterminate = !allChecked && someChecked;
+      }
+    }
+  }
+
+  function populateBulkProxySelect() {
+    var sel = $('bulkProxySelect');
+    if (!sel) return;
+    var prev = sel.value;
+    clearEl(sel);
+
+    var optDef = document.createElement('option');
+    optDef.value = '';
+    optDef.textContent = t('bulkAssignProxyOpt');
+    sel.appendChild(optDef);
+
+    var optRR = document.createElement('option');
+    optRR.value = '__round_robin__';
+    optRR.textContent = t('bulkProxyRoundRobin');
+    sel.appendChild(optRR);
+
+    var optClr = document.createElement('option');
+    optClr.value = '__clear__';
+    optClr.textContent = t('bulkProxyClear');
+    sel.appendChild(optClr);
+
+    state.proxies.forEach(function (p) {
+      var opt = document.createElement('option');
+      opt.value = p.id;
+      var labelPrefix = p.name ? (p.name + ' — ') : '';
+      opt.textContent = (p.flag || '🌐') + ' ' + labelPrefix + (p.type || 'http').toUpperCase() + ' ' + p.host + ':' + p.port;
+      sel.appendChild(opt);
+    });
+
+    if (prev) sel.value = prev;
+  }
+
+  /* ---------- Profile Cards Rendering (Zero HTML string injection, Delegated Events) ---------- */
+
   function buildNewCard() {
     var card = el('button', 'card new-card');
     card.type = 'button';
     card.title = t('newCardTitle');
+    card.setAttribute('data-action', 'new-profile');
     card.appendChild(el('span', 'new-plus', '＋'));
     card.appendChild(el('span', 'new-title', t('newCardTitle')));
     card.appendChild(el('span', 'new-desc', t('newCardDesc')));
-    card.addEventListener('click', function () { openProfileModal('create', null); });
     return card;
   }
 
@@ -1327,37 +2602,62 @@
     }
     card.setAttribute('data-id', p.id);
 
+    var isSelected = state.selectedIds.indexOf(p.id) !== -1;
+    card.classList.toggle('card-selected', isSelected);
+    var selCb = card.querySelector('.card-select-cb');
+    if (selCb) selCb.checked = isSelected;
+
     var dot = card.querySelector('.color-dot');
     if (dot) dot.style.background = p.color || '#4f8cff';
     var nameEl = card.querySelector('.profile-name');
     if (nameEl) { nameEl.textContent = p.name || (currentLang === 'en' ? 'Untitled' : 'بدون نام'); nameEl.title = p.name || ''; }
 
-    var isRunning = state.activeIds.indexOf(p.id) !== -1;
-    var badge = card.querySelector('[data-active-badge]');
-    if (badge) {
-      badge.hidden = !isRunning;
+    var pinBtn = card.querySelector('.pin-btn');
+    if (pinBtn) {
+      pinBtn.classList.toggle('pinned', !!p.pinned);
+      pinBtn.textContent = p.pinned ? '★' : '☆';
+      pinBtn.title = currentLang === 'en' ? (p.pinned ? 'Unpin' : 'Pin') : (p.pinned ? 'حذف پین' : 'پین کردن');
+    }
+
+    var isRunning = isProfileRunning(p);
+    var activeBadge = card.querySelector('[data-active-badge]');
+    if (activeBadge) {
+      activeBadge.hidden = !isRunning;
       var count = state.activeCounts[p.id] || 1;
-      if (currentLang === 'en') {
-        badge.textContent = count > 1 ? ('● Active (' + count + ')') : '● Active';
+      activeBadge.textContent = currentLang === 'en'
+        ? (count > 1 ? ('● Active (' + count + ')') : '● Active')
+        : (count > 1 ? ('● فعال (' + toFaDigits(count) + ')') : '● فعال');
+    }
+
+    var statusBadge = card.querySelector('[data-status-badge]');
+    if (statusBadge) {
+      var pStatus = p.status || 'ready';
+      statusBadge.className = 'pill pill-status status-' + pStatus;
+      if (pStatus === 'review') statusBadge.textContent = t('statusReview');
+      else if (pStatus === 'archived') statusBadge.textContent = t('statusArchived');
+      else statusBadge.textContent = t('statusReady');
+      statusBadge.hidden = isRunning;
+    }
+
+    var groupBadge = card.querySelector('[data-group-badge]');
+    if (groupBadge) {
+      if (p.group && p.group.trim()) {
+        groupBadge.hidden = false;
+        groupBadge.textContent = '📁 ' + p.group.trim();
       } else {
-        badge.textContent = count > 1 ? ('● فعال (' + toFaDigits(count) + ')') : '● فعال';
+        groupBadge.hidden = true;
       }
     }
 
     // Tags
     var tagsContainer = card.querySelector('[data-card-tags]');
     if (tagsContainer) {
-      tagsContainer.innerHTML = '';
+      clearEl(tagsContainer);
       if (Array.isArray(p.tags) && p.tags.length > 0) {
         tagsContainer.hidden = false;
         p.tags.forEach(function (tag) {
           var tPill = el('span', 'tag-pill', '#' + tag);
-          tPill.addEventListener('click', function (e) {
-            e.stopPropagation();
-            state.selectedTag = (state.selectedTag === tag) ? null : tag;
-            renderTagsFilterBar();
-            renderProfiles();
-          });
+          tPill.setAttribute('data-tag-click', tag);
           tagsContainer.appendChild(tPill);
         });
       } else {
@@ -1369,15 +2669,13 @@
     var fp = p.fingerprint || {};
     var osChip = card.querySelector('[data-chip="os"]');
     if (osChip) {
-      var osFa = fp.os === 'mac' ? '💻 macOS' : (fp.os === 'linux' ? '💻 Linux' : (fp.os === 'windows10' ? (currentLang === 'en' ? '💻 Windows 10' : '💻 ویندوز ۱۰') : (currentLang === 'en' ? '💻 Windows 11' : '💻 ویندوز ۱۱')));
-      osChip.textContent = osFa;
+      osChip.textContent = fp.os === 'mac' ? '💻 macOS' : (fp.os === 'linux' ? '💻 Linux' : (fp.os === 'windows10' ? (currentLang === 'en' ? '💻 Windows 10' : '💻 ویندوز ۱۰') : (currentLang === 'en' ? '💻 Windows 11' : '💻 ویندوز ۱۱')));
     }
 
     var tzChip = card.querySelector('[data-chip="tz"]');
     if (tzChip) {
-      var tzName = fp.timezone || 'Europe/Berlin';
-      var shortTz = tzName.replace(/^.*\//, '');
-      tzChip.textContent = '🌍 ' + shortTz;
+      var tzName = fp.timezone || 'America/New_York';
+      tzChip.textContent = '🌍 ' + tzName.replace(/^.*\//, '');
       tzChip.title = tzName;
     }
 
@@ -1390,9 +2688,7 @@
 
     var hwChip = card.querySelector('[data-chip="hw"]');
     if (hwChip) {
-      var cores = fp.hardwareConcurrency || 8;
-      var ram = fp.deviceMemory || 8;
-      hwChip.textContent = '⚡ ' + toDigits(cores) + ' ' + (currentLang === 'en' ? 'Cores' : 'هسته') + ' / ' + toDigits(ram) + 'GB';
+      hwChip.textContent = '⚡ ' + toDigits(fp.hardwareConcurrency || 8) + ' ' + (currentLang === 'en' ? 'Cores' : 'هسته') + ' / ' + toDigits(fp.deviceMemory || 16) + 'GB';
     }
 
     var modeChip = card.querySelector('[data-chip="mode"]');
@@ -1402,13 +2698,37 @@
       modeChip.className = 'chip chip-mode ' + (isPersist ? 'chip-persistent' : 'chip-ephemeral');
     }
 
+    var storageChip = card.querySelector('[data-chip="storage"]');
+    if (storageChip) {
+      if (p.saveData === false) {
+        storageChip.hidden = true;
+      } else {
+        storageChip.hidden = false;
+        var stInfo = state.storageMap[p.id];
+        storageChip.textContent = stInfo && stInfo.ok ? ('💿 ' + formatBytes(stInfo.totalBytes)) : '💿 —';
+      }
+    }
+
     var proxyChip = card.querySelector('[data-chip="proxy"]');
     if (proxyChip) {
       if (p.proxy && p.proxy.enabled && p.proxy.host) {
         proxyChip.hidden = false;
-        proxyChip.textContent = (currentLang === 'en' ? '🌐 Proxy: ' : '🌐 پروکسی: ') + p.proxy.host + ':' + p.proxy.port;
+        var pLabel = p.proxy.name ? (p.proxy.name + ' (' + p.proxy.host + ':' + p.proxy.port + ')') : (p.proxy.host + ':' + p.proxy.port);
+        proxyChip.textContent = (currentLang === 'en' ? '🌐 Proxy: ' : '🌐 پروکسی: ') + pLabel;
+        proxyChip.title = p.proxy.host + ':' + p.proxy.port;
       } else {
         proxyChip.hidden = true;
+      }
+    }
+
+    var extChip = card.querySelector('[data-chip="ext"]');
+    if (extChip) {
+      var extCount = Array.isArray(p.customExtensions) ? p.customExtensions.length : 0;
+      if (extCount > 0) {
+        extChip.hidden = false;
+        extChip.textContent = '🧩 ' + toDigits(extCount) + ' ' + (currentLang === 'en' ? 'Ext' : 'افزونه');
+      } else {
+        extChip.hidden = true;
       }
     }
 
@@ -1425,9 +2745,12 @@
 
     var urlEl = card.querySelector('.startup-url');
     if (urlEl) {
-      if (p.startupUrl) {
-        urlEl.textContent = p.startupUrl;
-        urlEl.title = p.startupUrl;
+      var urls = (Array.isArray(p.startupUrls) && p.startupUrls.length > 0)
+        ? p.startupUrls
+        : (p.startupUrl ? [p.startupUrl] : []);
+      if (urls.length > 0) {
+        urlEl.textContent = urls[0] + (urls.length > 1 ? ('  (+' + (urls.length - 1) + ' ' + (currentLang === 'en' ? 'tabs' : 'تب') + ')') : '');
+        urlEl.title = urls.join('\n');
         urlEl.hidden = false;
       } else {
         urlEl.hidden = true;
@@ -1440,9 +2763,14 @@
       meta.title = formatFaDate(p.lastLaunched);
     }
 
+    // Localize template buttons cleanly with textContent
+    card.querySelectorAll('[data-i18n]').forEach(function (node) {
+      var k = node.getAttribute('data-i18n');
+      if (k) node.textContent = t(k);
+    });
+
     var isLaunching = !!state.launching[p.id];
     var isStopping = !!state.stopping[p.id];
-
     var launchBtn = card.querySelector('button[data-action="launch"]');
     var stopBtn = card.querySelector('button[data-action="stop"]');
 
@@ -1451,83 +2779,21 @@
         launchBtn.hidden = true;
         stopBtn.hidden = false;
         stopBtn.disabled = isStopping;
-        stopBtn.innerHTML = '⏹ <span data-i18n="stopBtn">' + (isStopping ? t('stopping') : t('stopBtn')) + '</span>';
-        stopBtn.addEventListener('click', function (e) {
-          e.stopPropagation();
-          handleStop(p.id);
-        });
+        clearEl(stopBtn);
+        stopBtn.appendChild(document.createTextNode('⏹ '));
+        stopBtn.appendChild(el('span', '', isStopping ? t('stopping') : t('stopBtn')));
       } else {
         stopBtn.hidden = true;
         launchBtn.hidden = false;
         launchBtn.disabled = isLaunching;
-        launchBtn.innerHTML = '▶ <span data-i18n="launchBtn">' + (isLaunching ? t('launching') : t('launchBtn')) + '</span>';
-        launchBtn.addEventListener('click', function (e) {
-          e.stopPropagation();
-          handleLaunch(p.id);
-        });
+        clearEl(launchBtn);
+        launchBtn.appendChild(document.createTextNode('▶ '));
+        launchBtn.appendChild(el('span', '', isLaunching ? t('launching') : t('launchBtn')));
       }
     }
 
-    var menuBtn = card.querySelector('[data-action="toggle-menu"]');
-    var menuDropdown = card.querySelector('.card-menu-dropdown');
-    if (menuBtn && menuDropdown) {
-      menuBtn.addEventListener('click', function (e) {
-        e.stopPropagation();
-        var wasHidden = menuDropdown.hidden;
-        closeAllDropdowns();
-        menuDropdown.hidden = !wasHidden;
-      });
-    }
-
-    card.querySelectorAll('button[data-action]').forEach(function (btn) {
-      var action = btn.getAttribute('data-action');
-      if (action === 'clone') {
-        var spanClone = btn.querySelector('span');
-        if (spanClone) spanClone.textContent = t('menuClone');
-        else btn.textContent = t('cloneBtn');
-        btn.addEventListener('click', function (e) {
-          e.stopPropagation();
-          closeAllDropdowns();
-          handleClone(p.id);
-        });
-      } else if (action === 'edit') {
-        btn.title = t('editBtn');
-        var spanEdit = btn.querySelector('span');
-        if (spanEdit) spanEdit.textContent = t('editBtn');
-        btn.addEventListener('click', function (e) {
-          e.stopPropagation();
-          closeAllDropdowns();
-          openProfileModal('edit', p);
-        });
-      } else if (action === 'randomize') {
-        var spanRand = btn.querySelector('span');
-        if (spanRand) spanRand.textContent = t('menuRandomize');
-        else btn.textContent = t('randomizeBtn');
-        btn.addEventListener('click', function (e) {
-          e.stopPropagation();
-          closeAllDropdowns();
-          handleRandomize(p.id);
-        });
-      } else if (action === 'wipe') {
-        var spanWipe = btn.querySelector('span');
-        if (spanWipe) spanWipe.textContent = t('menuWipe');
-        else btn.textContent = t('wipeBtn');
-        btn.addEventListener('click', function (e) {
-          e.stopPropagation();
-          closeAllDropdowns();
-          handleWipe(p.id);
-        });
-      } else if (action === 'delete') {
-        var spanDel = btn.querySelector('span');
-        if (spanDel) spanDel.textContent = t('menuDelete');
-        else if (!btn.classList.contains('card-top-delete')) btn.textContent = t('deleteBtn');
-        btn.addEventListener('click', function (e) {
-          e.stopPropagation();
-          closeAllDropdowns();
-          handleDelete(p.id);
-        });
-      }
-    });
+    var cleanBtn = card.querySelector('.btn-mini-action[data-action="clean-cache"]');
+    if (cleanBtn) cleanBtn.hidden = p.saveData === false;
 
     return card;
   }
@@ -1540,22 +2806,27 @@
     var activeCount = $('activeCount');
     if (!grid) return;
 
-    grid.innerHTML = '';
+    grid.classList.toggle('list-view', state.viewMode === 'list');
+    clearEl(grid);
 
     var list = filteredProfiles().slice().sort(function (a, b) {
+      var pinDiff = (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0);
+      if (pinDiff !== 0) return pinDiff;
       return (b.lastLaunched || b.createdAt || 0) - (a.lastLaunched || a.createdAt || 0);
     });
 
     if (countEl) {
       countEl.textContent = state.profiles.length === 0
         ? ''
-        : toDigits(state.profiles.length) + ' ' + (currentLang === 'en' ? 'Profiles' : 'مرورگر ثبت‌شده');
+        : toDigits(list.length) + ' / ' + toDigits(state.profiles.length) + ' ' + (currentLang === 'en' ? 'Profiles' : 'پروفایل');
     }
     if (activeCount) activeCount.textContent = toDigits(state.activeIds.length);
 
-    var isSearching = state.query.trim().length > 0;
+    var hasActiveFilters = state.query.trim().length > 0 || state.quickFilter !== 'all' || !!state.selectedGroup || state.selectedStatus !== 'all' || !!state.selectedTag;
 
-    if (state.profiles.length === 0 && !isSearching) {
+    updateBulkToolbarUI(list);
+
+    if (state.profiles.length === 0 && !hasActiveFilters) {
       if (empty) empty.hidden = false;
       if (noRes) noRes.hidden = true;
       grid.appendChild(buildNewCard());
@@ -1563,7 +2834,7 @@
     }
     if (empty) empty.hidden = true;
 
-    if (list.length === 0 && isSearching) {
+    if (list.length === 0 && hasActiveFilters) {
       if (noRes) noRes.hidden = false;
       return;
     }
@@ -1573,7 +2844,7 @@
     grid.appendChild(buildNewCard());
   }
 
-  /* ---------- Chromium Status + Download ---------- */
+  /* ---------- Engine Status & Download ---------- */
 
   function renderChromiumStatus() {
     var badge = $('chromiumStatus');
@@ -1583,8 +2854,8 @@
     var isEn = currentLang === 'en';
 
     if (pathEl) {
-      pathEl.textContent = s.found ? 'jozmoz' : (isEn ? 'Not Found' : 'یافت نشد');
-      pathEl.title = 'jozmoz Engine';
+      pathEl.textContent = s.found ? (s.name || 'jozmoz') : (isEn ? 'Not Found' : 'یافت نشد');
+      pathEl.title = s.path || (s.name || 'jozmoz Browser Engine');
     }
 
     if (badge) {
@@ -1592,11 +2863,11 @@
       if (s.found) {
         badge.classList.add('status-ok');
         badge.textContent = t('engineReady');
-        badge.title = 'jozmoz Engine Ready';
+        badge.title = (s.name || 'jozmoz Engine') + (isEn ? ' Ready' : ' آماده است');
       } else {
         badge.classList.add('status-warn');
         badge.textContent = t('engineNotFound');
-        badge.title = isEn ? 'Dedicated browser engine not installed — download required' : 'موتور اختصاصی مرورگر نصب نیست — دانلود اجباری است';
+        badge.title = isEn ? 'Dedicated jozmoz browser engine not installed — download required' : 'موتور اختصاصی مرورگر نصب نیست — دانلود اجباری است';
       }
     }
 
@@ -1631,7 +2902,7 @@
     if (bar) bar.style.width = p + '%';
     if (role) role.setAttribute('aria-valuenow', String(Math.round(p)));
     if (lab && typeof label === 'string') lab.textContent = label;
-    if (pct) pct.textContent = (currentLang === 'en' ? String(Math.round(p)) : toFaDigits(Math.round(p))) + '٪';
+    if (pct) pct.textContent = currentLang === 'en' ? (String(Math.round(p)) + '%') : (toFaDigits(Math.round(p)) + '٪');
   }
 
   function hideProgress() {
@@ -1646,8 +2917,8 @@
     if (st.status === 'downloading') {
       var pct = st.percent || 0;
       return isEn
-        ? ('Downloading browser engine… ' + pct + '%')
-        : ('در حال دانلود کرومیوم… ' + toFaDigits(pct) + '٪');
+        ? ('Downloading jozmoz engine… ' + pct + '%')
+        : ('در حال دانلود موتور مرورگر jozmoz… ' + toFaDigits(pct) + '٪');
     }
     if (st.status === 'extracting') return isEn ? 'Extracting and setting up files…' : 'در حال استخراج و آماده‌سازی فایل‌ها…';
     return '';
@@ -1660,7 +2931,7 @@
     renderChromiumStatus();
     var isEn = currentLang === 'en';
     setProgress(0, isEn ? 'Starting download…' : 'شروع دانلود…');
-    toast(isEn ? 'Browser engine download started.' : 'دانلود نسخه کرومیوم آغاز شد.', 'info');
+    toast(isEn ? 'jozmoz browser engine download started.' : 'دانلود موتور مرورگر jozmoz آغاز شد.', 'info');
 
     var unsub = null;
     try {
@@ -1677,7 +2948,7 @@
         if (typeof unsub === 'function') { try { unsub(); } catch (_) {} }
         if (res && res.ok) {
           setProgress(100, isEn ? 'Download complete.' : 'دانلود کامل شد.');
-          toast(isEn ? 'Browser engine installed successfully.' : 'کرومیوم با موفقیت نصب شد.', 'success');
+          toast(isEn ? 'jozmoz engine installed successfully.' : 'موتور مرورگر jozmoz با موفقیت نصب شد.', 'success');
           setTimeout(hideProgress, 2500);
         } else {
           hideProgress();
@@ -1689,7 +2960,7 @@
         state.downloading = false;
         if (typeof unsub === 'function') { try { unsub(); } catch (_) {} }
         hideProgress();
-        toast((isEn ? 'Download error: ' : 'خطا در دانلود کرومیوم: ') + errMsg(err), 'error');
+        toast((isEn ? 'Download error: ' : 'خطا در دانلود موتور: ') + errMsg(err), 'error');
         renderChromiumStatus();
       });
   }
@@ -1712,30 +2983,23 @@
       .then(function (res) {
         delete state.launching[id];
         if (res && res.ok) {
-          toast(currentLang === 'en' ? 'Browser launched in isolated environment.' : 'مرورگر با موفقیت در محیط امن و بدون داده اجرا شد.', 'success');
+          toast(currentLang === 'en' ? 'Browser launched in isolated environment.' : 'مرورگر با موفقیت در محیط ایزوله اجرا شد.', 'success');
           return loadProfiles();
         }
-        if (res && res.error === 'NO_BROWSER') {
-          // Inform only — never start a multi-hundred-MB engine download the
-          // user did not ask for. The Download button is visible in the UI.
-          toast(currentLang === 'en' ? 'Dedicated browser engine is required. Please download it first from the header.' : 'دانلود موتور مرورگر اجباری است. ابتدا آن را از بخش بالای صفحه دانلود نمایید.', 'error');
+        if (res && res.error) {
+          toast(friendlyErrorMessage(res.error), 'error');
+          if (res.error === 'NO_BROWSER') refreshChromiumStatus();
+          else if (res.error === 'ALREADY_RUNNING') refreshActiveWindows();
           renderProfiles();
-          refreshChromiumStatus();
-          return;
-        }
-        if (res && res.error === 'ALREADY_RUNNING') {
-          toast(currentLang === 'en' ? 'This profile is already running.' : 'این مرورگر در حال حاضر در حال اجرا است.', 'error');
-          renderProfiles();
-          refreshActiveWindows();
           return;
         }
         renderProfiles();
-        toast((currentLang === 'en' ? 'Launch failed: ' : 'اجرا ناموفق بود: ') + errMsg(res && res.error), 'error');
+        toast(friendlyErrorMessage(res, currentLang === 'en' ? 'Could not launch profile.' : 'اجرای پروفایل ناموفق بود.'), 'error');
       })
       .catch(function (err) {
         delete state.launching[id];
         renderProfiles();
-        toast('خطا در اجرا: ' + errMsg(err), 'error');
+        toast((currentLang === 'en' ? 'Launch error: ' : 'خطا در اجرا: ') + errMsg(err), 'error');
       });
   }
 
@@ -1747,29 +3011,84 @@
     a.stopProfile(id)
       .then(function () {
         delete state.stopping[id];
-        toast('مرورگر متوقف شد و نشست آن منهدم گردید.', 'info');
-        return refreshActiveWindows().then(renderProfiles);
+        toast(currentLang === 'en' ? 'Browser stopped.' : 'مرورگر متوقف شد.', 'info');
+        return refreshActiveWindows().then(function () {
+          renderSidebarFilters();
+          renderProfiles();
+          refreshStorageForProfiles();
+        });
       })
       .catch(function (err) {
         delete state.stopping[id];
-        renderProfiles(); // release the "Stopping…" disabled button state
-        toast('خطا در توقف مرورگر: ' + errMsg(err), 'error');
+        renderProfiles();
+        toast((currentLang === 'en' ? 'Error stopping browser: ' : 'خطا در توقف مرورگر: ') + errMsg(err), 'error');
       });
   }
 
+  function handleTogglePin(id) {
+    if (state._busyPin && state._busyPin[id]) return;
+    var a = api();
+    var p = findProfile(id);
+    if (!a || !p) return;
+    if (!state._busyPin) state._busyPin = {};
+    state._busyPin[id] = true;
+    a.updateProfile(id, { pinned: !p.pinned }).then(function (updated) {
+      delete state._busyPin[id];
+      if (updated) {
+        return loadProfiles();
+      }
+    }).catch(function (err) {
+      delete state._busyPin[id];
+      toast(friendlyErrorMessage(err), 'error');
+    });
+  }
+
+  function handleSafeCleanCache(id) {
+    if (state._cleaningCache && state._cleaningCache[id]) return;
+    var a = api();
+    if (!a || typeof a.clearProfileCache !== 'function') return;
+    if (!state._cleaningCache) state._cleaningCache = {};
+    state._cleaningCache[id] = true;
+    var modalCleanBtn = $('btnModalCleanCache');
+    if (modalCleanBtn && state.editingId === id) modalCleanBtn.disabled = true;
+    a.clearProfileCache(id).then(function (res) {
+      delete state._cleaningCache[id];
+      if (modalCleanBtn) modalCleanBtn.disabled = false;
+      if (res && res.ok) {
+        var freed = formatBytes(res.clearedBytes || 0);
+        toast(currentLang === 'en'
+          ? ('Cache cleaned safely (' + freed + ' freed). Logins & cookies preserved.')
+          : ('کش با موفقیت پاک‌سازی شد (' + freed + ' آزاد شد). لاگین‌ها و کوکی‌ها حفظ شدند.'), 'success');
+        if (state.editingId === id) refreshModalStorageBar(findProfile(id));
+        refreshStorageForProfiles();
+      } else {
+        toast(friendlyErrorMessage(res && res.error, currentLang === 'en' ? 'Cache clean failed.' : 'پاک‌سازی کش ناموفق بود.'), 'error');
+      }
+    }).catch(function (err) {
+      delete state._cleaningCache[id];
+      if (modalCleanBtn) modalCleanBtn.disabled = false;
+      toast(friendlyErrorMessage(err), 'error');
+    });
+  }
+
   function handleRandomize(id) {
+    if (state._busyRandomize && state._busyRandomize[id]) return;
     var a = api();
     if (!a) return;
+    if (!state._busyRandomize) state._busyRandomize = {};
+    state._busyRandomize[id] = true;
     a.randomizeFingerprint(id)
       .then(function (updated) {
+        delete state._busyRandomize[id];
         if (updated) {
-          toast('هویت دیجیتال تصادفی جدید با موفقیت اعمال شد.', 'success');
+          toast(currentLang === 'en' ? 'New random digital identity applied.' : 'هویت دیجیتال تصادفی جدید با موفقیت اعمال شد.', 'success');
           return loadProfiles();
         }
         toast(currentLang === 'en' ? 'Randomization failed.' : 'تغییر هویت ناموفق بود.', 'error');
       })
       .catch(function (err) {
-        toast('خطا در تغییر هویت: ' + errMsg(err), 'error');
+        delete state._busyRandomize[id];
+        toast(friendlyErrorMessage(err), 'error');
       });
   }
 
@@ -1787,8 +3106,13 @@
       if (!a) return;
       a.wipeProfile(id)
         .then(function () {
+          delete state.storageMap[id];
           toast(currentLang === 'en' ? 'Profile data wiped successfully.' : 'تمامی فایل‌ها و نشست‌های مرورگر با موفقیت پاک‌سازی شدند.', 'success');
-          return refreshActiveWindows().then(renderProfiles);
+          if (state.editingId === id) refreshModalStorageBar(findProfile(id));
+          return refreshActiveWindows().then(function () {
+            renderProfiles();
+            refreshStorageForProfiles();
+          });
         })
         .catch(function (err) {
           toast((currentLang === 'en' ? 'Error wiping data: ' : 'خطا در پاک‌سازی: ') + errMsg(err), 'error');
@@ -1808,8 +3132,12 @@
       if (!a) return;
       a.wipeAllSessions()
         .then(function () {
+          state.storageMap = {};
           toast(currentLang === 'en' ? 'All sessions and data wiped successfully.' : 'تمامی نشست‌ها متوقف و کلیه داده‌های موقت منهدم گردیدند.', 'success');
-          return refreshActiveWindows().then(renderProfiles);
+          return refreshActiveWindows().then(function () {
+            renderSidebarFilters();
+            renderProfiles();
+          });
         })
         .catch(function (err) {
           toast((currentLang === 'en' ? 'Error wiping all: ' : 'خطا در پاک‌سازی کلی: ') + errMsg(err), 'error');
@@ -1841,22 +3169,547 @@
   }
 
   function handleClone(id) {
+    if (state._busyClone && state._busyClone[id]) return;
     var a = api();
     if (!a || !a.cloneProfile) return;
+    if (!state._busyClone) state._busyClone = {};
+    state._busyClone[id] = true;
     a.cloneProfile(id)
       .then(function (cloned) {
+        delete state._busyClone[id];
         if (cloned) {
-          toast('مرورگر با هویت و اثرانگشت تصادفی جدید با موفقیت تکثیر شد.', 'success');
+          toast(currentLang === 'en' ? 'Profile cloned with a new identity.' : 'مرورگر با هویت و اثرانگشت تصادفی جدید با موفقیت تکثیر شد.', 'success');
           return loadProfiles();
         }
         toast(currentLang === 'en' ? 'Clone failed (profile missing or limit reached).' : 'تکثیر ناموفق بود (مرورگر یافت نشد یا به سقف تعداد رسیده‌اید).', 'error');
       })
       .catch(function (err) {
-        toast('خطا در تکثیر مرورگر: ' + errMsg(err), 'error');
+        delete state._busyClone[id];
+        toast(friendlyErrorMessage(err), 'error');
       });
   }
 
+  /* ---------- Bulk Selection Actions ---------- */
+
+  function setBulkBusy(busy) {
+    state._bulkBusy = !!busy;
+    ['btnBulkLaunch', 'btnBulkStop', 'btnBulkAssignProxy', 'btnBulkSetStatus', 'btnBulkSetGroup', 'btnBulkDelete', 'btnRoundRobinAssignProxies'].forEach(function (id) {
+      var b = $(id);
+      if (b) b.disabled = !!busy;
+    });
+  }
+
+  function handleBulkLaunch() {
+    if (state._bulkBusy) return;
+    var a = api();
+    if (!a || typeof a.bulkLaunchProfiles !== 'function' || !state.selectedIds.length) return;
+    setBulkBusy(true);
+    a.bulkLaunchProfiles(state.selectedIds.slice()).then(function (res) {
+      setBulkBusy(false);
+      if (res && res.ok) {
+        var okCount = Array.isArray(res.launched) ? res.launched.length : 0;
+        var failCount = Array.isArray(res.failed) ? res.failed.length : 0;
+        toast(currentLang === 'en'
+          ? ('Launched ' + okCount + ' profile(s)' + (failCount ? (', ' + failCount + ' failed.') : '.'))
+          : (toDigits(okCount) + ' پروفایل اجرا شد' + (failCount ? (' (' + toDigits(failCount) + ' ناموفق).') : '.')), okCount > 0 ? 'success' : 'error');
+        return loadProfiles();
+      }
+      toast(friendlyErrorMessage(res && res.error, currentLang === 'en' ? 'Bulk launch failed.' : 'اجرای گروهی ناموفق بود.'), 'error');
+    }).catch(function (err) { setBulkBusy(false); toast(friendlyErrorMessage(err), 'error'); });
+  }
+
+  function handleBulkStop() {
+    if (state._bulkBusy) return;
+    var a = api();
+    if (!a || typeof a.bulkStopProfiles !== 'function' || !state.selectedIds.length) return;
+    setBulkBusy(true);
+    a.bulkStopProfiles(state.selectedIds.slice()).then(function (res) {
+      setBulkBusy(false);
+      toast(currentLang === 'en'
+        ? ('Stopped ' + ((res && res.stopped) || 0) + ' browser(s).')
+        : (toDigits((res && res.stopped) || 0) + ' مرورگر متوقف شد.'), 'info');
+      return loadProfiles();
+    }).catch(function (err) { setBulkBusy(false); toast(friendlyErrorMessage(err), 'error'); });
+  }
+
+  function handleBulkAssignProxy(overrideVal) {
+    if (state._bulkBusy) return;
+    var a = api();
+    if (!a || typeof a.assignProxiesBulk !== 'function' || !state.selectedIds.length) return;
+    var val = overrideVal !== undefined ? overrideVal : (($('bulkProxySelect') || {}).value || '');
+    if (!val) {
+      toast(currentLang === 'en' ? 'Select a proxy option first.' : 'ابتدا یک گزینه پروکسی انتخاب کنید.', 'info');
+      return;
+    }
+
+    var mode = 'single';
+    var ref = val;
+    if (val === '__clear__') {
+      mode = 'clear';
+      ref = null;
+    } else if (val === '__round_robin__') {
+      mode = 'round-robin';
+      var alive = state.proxies.filter(function (p) { return p.status === 'alive'; }).map(function (p) { return p.id; });
+      ref = alive.length > 0 ? alive : state.proxies.map(function (p) { return p.id; });
+      if (!ref.length) {
+        toast(currentLang === 'en' ? 'No saved proxies available.' : 'هیچ پروکسی ذخیره‌شده‌ای موجود نیست.', 'error');
+        return;
+      }
+    }
+
+    setBulkBusy(true);
+    a.assignProxiesBulk(state.selectedIds.slice(), ref, mode).then(function (res) {
+      setBulkBusy(false);
+      if (res && res.ok) {
+        toast(currentLang === 'en'
+          ? ('Updated proxy for ' + res.updated + ' profile(s).')
+          : ('پروکسی برای ' + toDigits(res.updated) + ' پروفایل اعمال شد.'), 'success');
+        return loadProfiles();
+      }
+      toast(friendlyErrorMessage(res && res.error, currentLang === 'en' ? 'Failed to assign proxy.' : 'تخصیص پروکسی ناموفق بود.'), 'error');
+    }).catch(function (err) { setBulkBusy(false); toast(friendlyErrorMessage(err), 'error'); });
+  }
+
+  function handleBulkSetStatus() {
+    if (state._bulkBusy) return;
+    var a = api();
+    if (!a || typeof a.bulkUpdateProfiles !== 'function' || !state.selectedIds.length) return;
+    var statusVal = ($('bulkStatusSelect') || {}).value || '';
+    if (!statusVal) {
+      toast(currentLang === 'en' ? 'Select a status first.' : 'ابتدا وضعیت را انتخاب کنید.', 'info');
+      return;
+    }
+    setBulkBusy(true);
+    a.bulkUpdateProfiles(state.selectedIds.slice(), { status: statusVal }).then(function (res) {
+      setBulkBusy(false);
+      if (res && res.ok) {
+        toast(currentLang === 'en' ? ('Updated ' + res.updated + ' profile(s).') : (toDigits(res.updated) + ' پروفایل بروزرسانی شد.'), 'success');
+        return loadProfiles();
+      }
+      toast(friendlyErrorMessage(res && res.error, currentLang === 'en' ? 'Update failed.' : 'بروزرسانی ناموفق بود.'), 'error');
+    }).catch(function (err) { setBulkBusy(false); toast(friendlyErrorMessage(err), 'error'); });
+  }
+
+  function handleBulkSetGroup() {
+    if (state._bulkBusy) return;
+    var a = api();
+    if (!a || typeof a.bulkUpdateProfiles !== 'function' || !state.selectedIds.length) return;
+    var grpVal = ($('bulkGroupInput') || {}).value ? $('bulkGroupInput').value.trim() : '';
+    setBulkBusy(true);
+    a.bulkUpdateProfiles(state.selectedIds.slice(), { group: grpVal }).then(function (res) {
+      setBulkBusy(false);
+      if (res && res.ok) {
+        toast(currentLang === 'en' ? ('Group updated for ' + res.updated + ' profile(s).') : ('گروه برای ' + toDigits(res.updated) + ' پروفایل ثبت شد.'), 'success');
+        return loadProfiles();
+      }
+      toast(friendlyErrorMessage(res && res.error, currentLang === 'en' ? 'Group update failed.' : 'تغییر گروه ناموفق بود.'), 'error');
+    }).catch(function (err) { setBulkBusy(false); toast(friendlyErrorMessage(err), 'error'); });
+  }
+
+  function handleBulkDelete() {
+    if (state._bulkBusy) return;
+    var a = api();
+    if (!a || typeof a.bulkDeleteProfiles !== 'function' || !state.selectedIds.length) return;
+    var count = state.selectedIds.length;
+    openConfirm({
+      title: t('bulkDeleteTitle'),
+      message: t('bulkDeleteMsg', { count: toDigits(count) }),
+      confirmText: t('deleteBtn'),
+      danger: true
+    }).then(function (r) {
+      if (!r.confirmed) return;
+      setBulkBusy(true);
+      a.bulkDeleteProfiles(state.selectedIds.slice()).then(function (res) {
+        setBulkBusy(false);
+        if (res && res.ok) {
+          state.selectedIds = [];
+          toast(currentLang === 'en' ? ('Deleted ' + res.deleted + ' profile(s).') : (toDigits(res.deleted) + ' پروفایل حذف شد.'), 'success');
+          return loadProfiles();
+        }
+        toast(friendlyErrorMessage(res && res.error, currentLang === 'en' ? 'Bulk delete failed.' : 'حذف گروهی ناموفق بود.'), 'error');
+      }).catch(function (err) { setBulkBusy(false); toast(friendlyErrorMessage(err), 'error'); });
+    });
+  }
+
+  /* ---------- Cookie Import / Export Modal ---------- */
+
+  function switchCookieTab(tabId) {
+    document.querySelectorAll('.cookie-tab-btn').forEach(function (btn) {
+      var on = btn.getAttribute('data-cookie-tab') === tabId;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    document.querySelectorAll('.cookie-pane').forEach(function (pane) {
+      var on = pane.id === tabId;
+      pane.classList.toggle('active', on);
+      pane.hidden = !on;
+    });
+  }
+
+  function openCookieModal(profileId) {
+    var p = findProfile(profileId);
+    if (!p) {
+      toast(currentLang === 'en' ? 'Please save the profile first.' : 'ابتدا پروفایل را ذخیره کنید.', 'info');
+      return;
+    }
+    state.cookieProfileId = profileId;
+    if ($('cookieModalProfileName')) $('cookieModalProfileName').textContent = p.name || '';
+    if ($('cookieImportText')) $('cookieImportText').value = '';
+    if ($('cookieExportText')) $('cookieExportText').value = '';
+    switchCookieTab('cookieImportPane');
+    showOverlay($('cookieModal'));
+  }
+
+  function closeCookieModal() {
+    hideOverlay($('cookieModal'));
+    state.cookieProfileId = null;
+  }
+
+  function handleImportCookies() {
+    if (state._importingCookies) return;
+    var a = api();
+    if (!a || typeof a.importProfileCookies !== 'function' || !state.cookieProfileId) return;
+    var text = ($('cookieImportText') || {}).value ? $('cookieImportText').value.trim() : '';
+    var format = ($('cookieImportFormat') || {}).value || 'auto';
+    var btn = $('btnImportCookies');
+    if (!text) {
+      toast(currentLang === 'en' ? 'Paste cookies or load a file first.' : 'متن کوکی‌ها را وارد یا فایل انتخاب کنید.', 'error');
+      return;
+    }
+    state._importingCookies = true;
+    if (btn) btn.disabled = true;
+    a.importProfileCookies(state.cookieProfileId, text, format).then(function (res) {
+      state._importingCookies = false;
+      if (btn) btn.disabled = false;
+      if (res && res.ok) {
+        toast(currentLang === 'en'
+          ? ('Imported ' + res.count + ' cookies (' + res.format + ').')
+          : (toDigits(res.count) + ' کوکی (' + res.format + ') با موفقیت وارد شد.'), 'success');
+        if ($('cookieImportText')) $('cookieImportText').value = '';
+        refreshStorageForProfiles();
+      } else {
+        toast(friendlyErrorMessage(res && res.error, currentLang === 'en' ? 'Failed to import cookies.' : 'ورود کوکی‌ها ناموفق بود.'), 'error');
+      }
+    }).catch(function (err) {
+      state._importingCookies = false;
+      if (btn) btn.disabled = false;
+      toast(friendlyErrorMessage(err), 'error');
+    });
+  }
+
+  function handleFetchExportCookies() {
+    if (state._exportingCookies) return;
+    var a = api();
+    if (!a || typeof a.exportProfileCookies !== 'function' || !state.cookieProfileId) return;
+    var format = ($('cookieExportFormat') || {}).value || 'json';
+    var btn = $('btnFetchExportCookies');
+    state._exportingCookies = true;
+    if (btn) btn.disabled = true;
+    a.exportProfileCookies(state.cookieProfileId, format).then(function (res) {
+      state._exportingCookies = false;
+      if (btn) btn.disabled = false;
+      if (res && res.ok) {
+        if ($('cookieExportText')) $('cookieExportText').value = res.content || '';
+        toast(currentLang === 'en'
+          ? ('Exported ' + res.count + ' cookies (' + res.source + ').')
+          : (toDigits(res.count) + ' کوکی استخراج شد.'), 'success');
+      } else {
+        toast(friendlyErrorMessage(res && res.error, currentLang === 'en' ? 'No cookies found or export failed.' : 'کوکی‌ای یافت نشد یا خطا رخ داد.'), 'error');
+      }
+    }).catch(function (err) {
+      state._exportingCookies = false;
+      if (btn) btn.disabled = false;
+      toast(friendlyErrorMessage(err), 'error');
+    });
+  }
+
+  /* ---------- Security Center Modal ---------- */
+
+  function switchSecurityTab(tabId) {
+    document.querySelectorAll('.sec-tab-btn').forEach(function (btn) {
+      var on = btn.getAttribute('data-sec-tab') === tabId;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    document.querySelectorAll('.sec-pane').forEach(function (pane) {
+      var on = pane.id === tabId;
+      pane.classList.toggle('active', on);
+      pane.hidden = !on;
+    });
+    if (tabId === 'secTabAudit') loadAuditLogs();
+    else if (tabId === 'secTabApi') refreshApiStatus();
+    else if (tabId === 'secTabLock') refreshVaultStatus();
+  }
+
+  function openSecurityCenterModal(initialTab) {
+    showOverlay($('securityCenterModal'));
+    switchSecurityTab(initialTab || 'secTabLock');
+  }
+
+  function closeSecurityCenterModal() {
+    hideOverlay($('securityCenterModal'));
+  }
+
+  function handleExportBundle() {
+    if (state._exportingBundle) return;
+    var a = api();
+    if (!a || typeof a.exportVaultBundle !== 'function') return;
+    var pass = ($('bundleExportPass') || {}).value || '';
+    var confirm = ($('bundleExportPassConfirm') || {}).value || '';
+    var scope = ($('bundleExportScope') || {}).value || 'all';
+    var includeProxies = $('bundleIncludeProxies') ? $('bundleIncludeProxies').checked : true;
+    var btn = $('btnExportBundle');
+
+    if (pass.length < 6) {
+      toast(currentLang === 'en' ? 'Passphrase must be at least 6 characters.' : 'عبارت عبور باید حداقل ۶ کاراکتر باشد.', 'error');
+      return;
+    }
+    if (pass !== confirm) {
+      toast(currentLang === 'en' ? 'Passphrases do not match.' : 'عبارت عبور و تکرار آن یکسان نیستند.', 'error');
+      return;
+    }
+
+    var opts = { includeProxies: includeProxies, saveViaDialog: true };
+    if (scope === 'selected') {
+      if (!state.selectedIds.length) {
+        toast(currentLang === 'en' ? 'No profiles selected.' : 'هیچ پروفایلی انتخاب نشده است.', 'error');
+        return;
+      }
+      opts.profileIds = state.selectedIds.slice();
+    }
+
+    state._exportingBundle = true;
+    if (btn) btn.disabled = true;
+    a.exportVaultBundle(pass, opts).then(function (res) {
+      state._exportingBundle = false;
+      if (btn) btn.disabled = false;
+      if (!res || res.canceled) return;
+      if (res.ok) {
+        if ($('bundleExportPass')) $('bundleExportPass').value = '';
+        if ($('bundleExportPassConfirm')) $('bundleExportPassConfirm').value = '';
+        toast(currentLang === 'en'
+          ? ('Exported ' + res.profileCount + ' profile(s) & ' + res.proxyCount + ' proxies.')
+          : (toDigits(res.profileCount) + ' پروفایل و ' + toDigits(res.proxyCount) + ' پروکسی ذخیره شد.'), 'success');
+      } else {
+        toast(friendlyErrorMessage(res && res.error, currentLang === 'en' ? 'Export failed.' : 'خروجی گرفتن ناموفق بود.'), 'error');
+      }
+    }).catch(function (err) {
+      state._exportingBundle = false;
+      if (btn) btn.disabled = false;
+      toast(friendlyErrorMessage(err), 'error');
+    });
+  }
+
+  function handleImportBundle() {
+    if (state._importingBundle) return;
+    var a = api();
+    if (!a || typeof a.importVaultBundle !== 'function') return;
+    var pass = ($('bundleImportPass') || {}).value || '';
+    var merge = $('bundleMergeCheck') ? $('bundleMergeCheck').checked : true;
+    var msgEl = $('bundleStatusMsg');
+    var btn = $('btnImportBundle');
+    if (!pass) {
+      toast(currentLang === 'en' ? 'Enter decryption passphrase.' : 'عبارت عبور رمزگشایی را وارد کنید.', 'error');
+      return;
+    }
+
+    var input = state._bundleBase64
+      ? { bundleBase64: state._bundleBase64, merge: merge }
+      : { openViaDialog: true, merge: merge };
+
+    state._importingBundle = true;
+    if (btn) btn.disabled = true;
+    a.importVaultBundle(pass, input).then(function (res) {
+      state._importingBundle = false;
+      if (btn) btn.disabled = false;
+      if (!res || res.canceled) return;
+      if (res.ok) {
+        state._bundleBase64 = null;
+        if ($('bundleImportPass')) $('bundleImportPass').value = '';
+        if ($('bundleFileInput')) $('bundleFileInput').value = '';
+        if ($('bundleSelectedFileLabel')) $('bundleSelectedFileLabel').textContent = t('btnChooseBundleFile');
+        var msg = currentLang === 'en'
+          ? ('Imported ' + res.importedProfiles + ' profile(s) and ' + res.importedProxies + ' proxie(s).')
+          : (toDigits(res.importedProfiles) + ' پروفایل و ' + toDigits(res.importedProxies) + ' پروکسی بازیابی شد.');
+        if (msgEl) { msgEl.hidden = false; msgEl.textContent = msg; }
+        toast(msg, 'success');
+        loadProfiles();
+        loadProxiesList();
+      } else {
+        toast(friendlyErrorMessage(res && res.error, currentLang === 'en' ? 'Import failed (wrong password or corrupt file).' : 'ورود ناموفق بود (رمز اشتباه یا فایل خراب).'), 'error');
+      }
+    }).catch(function (err) {
+      state._importingBundle = false;
+      if (btn) btn.disabled = false;
+      toast(friendlyErrorMessage(err), 'error');
+    });
+  }
+
+  function renderAuditLogsTable() {
+    var tbody = $('auditLogTableBody');
+    var emptyEl = $('auditLogEmpty');
+    if (!tbody) return;
+    clearEl(tbody);
+
+    var q = (state.auditFilterQuery || '').trim().toLowerCase();
+    var filtered = state.auditLogs.filter(function (row) {
+      if (!q) return true;
+      return String(row.action || '').toLowerCase().includes(q) ||
+        String(row.targetName || '').toLowerCase().includes(q) ||
+        String(row.details || '').toLowerCase().includes(q);
+    });
+
+    if (!filtered.length) {
+      if (emptyEl) emptyEl.hidden = false;
+      return;
+    }
+    if (emptyEl) emptyEl.hidden = true;
+
+    filtered.forEach(function (item) {
+      var tr = document.createElement('tr');
+      var tdTime = document.createElement('td');
+      tdTime.textContent = formatFaDate(item.ts);
+      tr.appendChild(tdTime);
+
+      var tdEvent = document.createElement('td');
+      var badgeCls = item.level === 'security' ? 'ping-dead' : (item.level === 'warn' ? 'ping-med' : 'proto-http');
+      tdEvent.appendChild(el('span', 'proto-badge ' + badgeCls, item.action || 'event'));
+      tr.appendChild(tdEvent);
+
+      var tdTarget = document.createElement('td');
+      tdTarget.textContent = item.targetName || item.targetId || '—';
+      tr.appendChild(tdTarget);
+
+      var tdDetails = document.createElement('td');
+      tdDetails.textContent = item.details || '—';
+      tr.appendChild(tdDetails);
+
+      tbody.appendChild(tr);
+    });
+  }
+
+  function loadAuditLogs() {
+    var a = api();
+    if (!a || typeof a.listAuditLogs !== 'function') return;
+    a.listAuditLogs({ limit: 300 }).then(function (list) {
+      state.auditLogs = Array.isArray(list) ? list : [];
+      renderAuditLogsTable();
+    }).catch(function () {
+      state.auditLogs = [];
+      renderAuditLogsTable();
+    });
+  }
+
+  function handleClearAuditLogs() {
+    if (state._clearingAudit) return;
+    var a = api();
+    if (!a || typeof a.clearAuditLogs !== 'function') return;
+    var btn = $('btnClearAuditLog');
+    state._clearingAudit = true;
+    if (btn) btn.disabled = true;
+    a.clearAuditLogs().then(function () {
+      state._clearingAudit = false;
+      if (btn) btn.disabled = false;
+      state.auditLogs = [];
+      renderAuditLogsTable();
+      toast(currentLang === 'en' ? 'Audit log cleared.' : 'گزارش فعالیت‌ها پاک شد.', 'info');
+    }).catch(function (err) {
+      state._clearingAudit = false;
+      if (btn) btn.disabled = false;
+      toast(friendlyErrorMessage(err), 'error');
+    });
+  }
+
+  function renderApiStatusUI() {
+    var st = state.apiStatus || {};
+    var pill = $('apiStatusPill');
+    if (pill) {
+      pill.classList.toggle('pill-on', !!(st.enabled && st.running));
+      pill.textContent = (st.enabled && st.running)
+        ? t('apiEnabledShort', { port: st.port || 39145 })
+        : ('⚡ ' + t('apiDisabledShort'));
+    }
+    if ($('apiEnabledCheck')) $('apiEnabledCheck').checked = !!st.enabled;
+    if ($('apiPortInput')) $('apiPortInput').value = String(st.port || 39145);
+    if ($('apiTokenInput')) $('apiTokenInput').value = st.token || '';
+    var pre = $('apiQuickRefPre');
+    if (pre) {
+      var port = st.port || 39145;
+      pre.textContent =
+        'GET  http://127.0.0.1:' + port + '/api/v1/profiles\n' +
+        'POST http://127.0.0.1:' + port + '/api/v1/profiles/:id/launch\n' +
+        'POST http://127.0.0.1:' + port + '/api/v1/profiles/:id/stop\n' +
+        'Header: Authorization: Bearer <token>';
+    }
+  }
+
+  function refreshApiStatus() {
+    var a = api();
+    if (!a || typeof a.getApiStatus !== 'function') return Promise.resolve();
+    return a.getApiStatus().then(function (res) {
+      if (res) state.apiStatus = res;
+      renderApiStatusUI();
+    }).catch(function () {});
+  }
+
+  function handleSaveApiSettings() {
+    if (state._savingApi) return;
+    var a = api();
+    if (!a || typeof a.configureApi !== 'function') return;
+    var enabled = $('apiEnabledCheck') ? $('apiEnabledCheck').checked : false;
+    var port = parseInt(($('apiPortInput') || {}).value || '39145', 10);
+    var btn = $('btnSaveApiSettings');
+    if (isNaN(port) || port < 1024 || port > 65535) {
+      toast(currentLang === 'en' ? 'Port must be between 1024 and 65535.' : 'پورت باید بین ۱۰۲۴ تا ۶۵۵۳۵ باشد.', 'error');
+      return;
+    }
+    state._savingApi = true;
+    if (btn) btn.disabled = true;
+    a.configureApi({ enabled: enabled, port: port }).then(function (res) {
+      state._savingApi = false;
+      if (btn) btn.disabled = false;
+      if (res && res.ok !== false) {
+        state.apiStatus = res;
+        renderApiStatusUI();
+        toast(currentLang === 'en' ? 'Automation API settings saved.' : 'تنظیمات API محلی ذخیره شد.', 'success');
+      } else {
+        toast(friendlyErrorMessage(res && res.error, currentLang === 'en' ? 'Failed to configure API.' : 'خطا در ذخیره تنظیمات API.'), 'error');
+      }
+    }).catch(function (err) {
+      state._savingApi = false;
+      if (btn) btn.disabled = false;
+      toast(friendlyErrorMessage(err), 'error');
+    });
+  }
+
+  function handleRotateApiToken() {
+    if (state._rotatingToken) return;
+    var a = api();
+    if (!a || typeof a.rotateApiToken !== 'function') return;
+    var btn = $('btnRotateApiToken');
+    state._rotatingToken = true;
+    if (btn) btn.disabled = true;
+    a.rotateApiToken().then(function (res) {
+      state._rotatingToken = false;
+      if (btn) btn.disabled = false;
+      if (res && res.ok) {
+        state.apiStatus.token = res.token;
+        renderApiStatusUI();
+        toast(currentLang === 'en' ? 'Bearer token rotated.' : 'توکن احراز هویت چرخش یافت.', 'success');
+      } else {
+        toast(friendlyErrorMessage(res && res.error, currentLang === 'en' ? 'Failed to rotate token.' : 'چرخش توکن ناموفق بود.'), 'error');
+      }
+    }).catch(function (err) {
+      state._rotatingToken = false;
+      if (btn) btn.disabled = false;
+      toast(friendlyErrorMessage(err), 'error');
+    });
+  }
+
+  /* ---------- Proxy Testing & Proxy Manager Pro ---------- */
+
   function handleTestProxy() {
+    if (state._testingProfileProxy) return;
     var a = api();
     if (!a || !a.testProxy) return;
     var host = $('proxyHost').value.trim();
@@ -1865,7 +3718,7 @@
     var btn = $('btnTestProxy');
 
     if (!host || isNaN(port)) {
-      toast('ابتدا آدرس سرور (هاست) و پورت پروکسی را وارد کنید.', 'error');
+      toast(currentLang === 'en' ? 'Please enter proxy host and port first.' : 'ابتدا آدرس سرور (هاست) و پورت پروکسی را وارد کنید.', 'error');
       return;
     }
 
@@ -1877,6 +3730,7 @@
       password: $('proxyPass').value.trim()
     };
 
+    state._testingProfileProxy = true;
     if (btn) { btn.disabled = true; btn.textContent = currentLang === 'en' ? '⏳ Testing ping…' : '⏳ در حال تست پینگ…'; }
     if (badge) {
       badge.hidden = false;
@@ -1886,6 +3740,7 @@
 
     a.testProxy(proxyObj)
       .then(function (res) {
+        state._testingProfileProxy = false;
         if (btn) { btn.disabled = false; btn.textContent = t('btnTestProxy'); }
         if (!badge) return;
         if (res && res.ok) {
@@ -1893,21 +3748,27 @@
           var latStr = currentLang === 'en' ? String(res.latencyMs || 0) : toFaDigits(res.latencyMs || 0);
           var txt = (res.flag ? res.flag + ' ' : '') + (currentLang === 'en' ? '✓ Connected (' : '✓ متصل (') + latStr + 'ms)';
           if (res.country) txt += ' • ' + res.country;
+          if (res.isp) txt += ' • ' + res.isp;
           badge.textContent = txt;
+          if (res.timezone) state._lastTestedProxyTz = res.timezone;
+          state._detectedLinuxExit = true;
+          updateHarmonyStatus();
           toast(currentLang === 'en' ? ('Proxy is active (' + (res.latencyMs || 0) + 'ms).') : ('پروکسی فعال است (' + (res.latencyMs || 0) + 'ms).'), 'success');
         } else {
+          var errText = friendlyErrorMessage(res && res.error, currentLang === 'en' ? 'No response' : 'عدم پاسخ');
           badge.className = 'proxy-test-badge error';
-          badge.textContent = (currentLang === 'en' ? '✕ Failed (' : '✕ ناموفق (') + (res && res.error ? res.error : (currentLang === 'en' ? 'No response' : 'عدم پاسخ')) + ')';
-          toast((currentLang === 'en' ? 'Proxy connection failed: ' : 'اتصال به پروکسی ناموفق بود: ') + (res && res.error ? res.error : (currentLang === 'en' ? 'Timeout' : 'تایم‌اوت')), 'error');
+          badge.textContent = (currentLang === 'en' ? '✕ Failed (' : '✕ ناموفق (') + errText + ')';
+          toast((currentLang === 'en' ? 'Proxy connection failed: ' : 'اتصال به پروکسی ناموفق بود: ') + errText, 'error');
         }
       })
       .catch(function (err) {
+        state._testingProfileProxy = false;
         if (btn) { btn.disabled = false; btn.textContent = t('btnTestProxy'); }
         if (badge) {
           badge.className = 'proxy-test-badge error';
           badge.textContent = currentLang === 'en' ? '✕ Network error' : '✕ خطای شبکه';
         }
-        toast((currentLang === 'en' ? 'Proxy check error: ' : 'خطا در بررسی پروکسی: ') + errMsg(err), 'error');
+        toast((currentLang === 'en' ? 'Proxy check error: ' : 'خطا در بررسی پروکسی: ') + friendlyErrorMessage(err), 'error');
       });
   }
 
@@ -1917,19 +3778,19 @@
     try {
       a.openDataFolder();
     } catch (err) {
-      toast('خطا در باز کردن پوشه: ' + errMsg(err), 'error');
+      toast((currentLang === 'en' ? 'Error opening folder: ' : 'خطا در باز کردن پوشه: ') + errMsg(err), 'error');
     }
   }
-
-  /* ---------- Proxy Manager Logic ---------- */
 
   function loadProxiesList() {
     var a = api();
     if (!a || typeof a.listProxies !== 'function') return Promise.resolve([]);
+    if (state.vault && state.vault.configured && state.vault.locked) return Promise.resolve([]);
     return a.listProxies().then(function (list) {
       state.proxies = Array.isArray(list) ? list : [];
       updateProxyCounters();
       populateProfileProxyPicker();
+      populateBulkProxySelect();
       renderProxyTable();
       return state.proxies;
     }).catch(function () {
@@ -1947,6 +3808,7 @@
       }
       updateProxyCounters();
       populateProfileProxyPicker();
+      populateBulkProxySelect();
       return ok !== false;
     }).catch(function (err) {
       toast((currentLang === 'en' ? 'Error saving proxies: ' : 'خطا در ذخیره پروکسی‌ها: ') + errMsg(err), 'error');
@@ -1967,7 +3829,7 @@
     var picker = $('profileProxyPicker');
     if (!picker) return;
     var currentVal = selectedId !== undefined ? selectedId : (picker.value || '');
-    picker.innerHTML = '';
+    clearEl(picker);
 
     var optDefault = document.createElement('option');
     optDefault.value = '';
@@ -1980,92 +3842,12 @@
       var flag = p.flag || '🌐';
       var pingText = p.latencyMs ? (toFaDigits(p.latencyMs) + 'ms') : (p.status === 'dead' ? (currentLang === 'en' ? 'dead' : 'قطع') : (currentLang === 'en' ? 'untested' : 'تست نشده'));
       var countryText = p.country ? (' • ' + p.country) : '';
-      opt.textContent = flag + ' ' + (p.type || 'http').toUpperCase() + ' - ' + p.host + ':' + p.port + ' (' + pingText + countryText + ')';
+      var nameText = p.name ? (p.name + ' — ') : '';
+      opt.textContent = flag + ' ' + nameText + (p.type || 'http').toUpperCase() + ' - ' + p.host + ':' + p.port + ' (' + pingText + countryText + ')';
       picker.appendChild(opt);
     });
 
     picker.value = currentVal;
-  }
-
-  function parseBulkProxies(rawText, defaultType) {
-    if (!rawText || typeof rawText !== 'string') return [];
-    var lines = rawText.split(/\r?\n/);
-    var defType = (defaultType === 'socks5' ? 'socks5' : 'http');
-    var parsed = [];
-
-    lines.forEach(function (line) {
-      var l = line.trim();
-      if (!l || l.startsWith('#') || l.startsWith('//')) return;
-
-      var type = defType;
-      if (/^socks5?:\/\//i.test(l)) {
-        type = 'socks5';
-        l = l.replace(/^socks5?:\/\//i, '').trim();
-      } else if (/^https?:\/\//i.test(l)) {
-        type = 'http';
-        l = l.replace(/^https?:\/\//i, '').trim();
-      }
-
-      var host = '';
-      var port = 0;
-      var user = '';
-      var pass = '';
-
-      if (l.includes('@') && /@[a-zA-Z0-9.\-_[\]]+:\d+(\/.*)?$/.test(l)) {
-        var lastAt = l.lastIndexOf('@');
-        var authPart = l.slice(0, lastAt);
-        var hostPart = l.slice(lastAt + 1);
-
-        if (authPart.includes(':')) {
-          var uParts = authPart.split(':');
-          user = uParts[0];
-          pass = uParts.slice(1).join(':');
-        } else {
-          user = authPart;
-        }
-
-        var hpParts = hostPart.split(':');
-        host = hpParts[0].split('/')[0].trim();
-        port = parseInt(hpParts[1] ? hpParts[1].split('/')[0].trim() : '', 10);
-      } else {
-        var parts = l.split(/[:|\t]/);
-        if (parts.length >= 2) {
-          var p1Num = parseInt(parts[1], 10);
-          var p3Num = parts[3] ? parseInt(parts[3], 10) : NaN;
-
-          if (!isNaN(p1Num) && p1Num >= 1 && p1Num <= 65535) {
-            host = parts[0].split('/')[0].trim();
-            port = p1Num;
-            if (parts[2]) user = parts[2].trim();
-            if (parts.length >= 4) pass = parts.slice(3).join(':').trim();
-          } else if (!isNaN(p3Num) && p3Num >= 1 && p3Num <= 65535) {
-            user = parts[0].trim();
-            pass = parts[1].trim();
-            host = parts[2].split('/')[0].trim();
-            port = p3Num;
-          }
-        }
-      }
-
-      if (host && Number.isInteger(port) && port >= 1 && port <= 65535) {
-        parsed.push({
-          id: 'prx_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7),
-          type: type,
-          host: host,
-          port: port,
-          username: user || '',
-          password: pass || '',
-          latencyMs: null,
-          status: 'untested',
-          country: '',
-          countryCode: '',
-          flag: '🌐',
-          lastTested: null
-        });
-      }
-    });
-
-    return parsed;
   }
 
   function testSingleProxyItem(proxy) {
@@ -2074,8 +3856,6 @@
     proxy.status = 'testing';
     renderProxyRow(proxy);
 
-    // Watchdog: if the main process never answers, don't wedge the batch
-    // queue forever — settle as a failed test after 25s.
     var testPromise = a.testProxyItem(proxy);
     var timeoutPromise = new Promise(function (resolve) {
       setTimeout(function () {
@@ -2091,7 +3871,13 @@
         proxy.country = res.country || 'Unknown';
         proxy.countryCode = res.countryCode || '';
         proxy.flag = res.flag || '🌐';
+        proxy.timezone = res.timezone || null;
+        proxy.city = res.city || '';
+        proxy.isp = res.isp || '';
         proxy.lastTested = Date.now();
+      } else if (res && res.rateLimited) {
+        proxy.status = 'untested';
+        proxy.error = res.error || 'Rate limited';
       } else {
         proxy.status = 'dead';
         proxy.error = (res && res.error) || 'Failed to connect';
@@ -2138,7 +3924,7 @@
     function updateProgress() {
       var pct = Math.round((completed / total) * 100);
       if (progressBar) progressBar.style.width = pct + '%';
-      if (progressText) progressText.textContent = t('testingProgress', { current: String(completed), total: String(total) });
+      if (progressText) progressText.textContent = t('testingProgress', { current: toDigits(completed), total: toDigits(total) });
       if (progressCount) progressCount.textContent = toFaDigits(completed) + ' / ' + toFaDigits(total);
     }
 
@@ -2179,7 +3965,6 @@
           })(proxy);
         }
       }
-
       next();
     });
   }
@@ -2189,33 +3974,55 @@
     state.proxies.sort(function (a, b) {
       var aAlive = a.status === 'alive' && typeof a.latencyMs === 'number';
       var bAlive = b.status === 'alive' && typeof b.latencyMs === 'number';
-
       if (aAlive && bAlive) return a.latencyMs - b.latencyMs;
       if (aAlive && !bAlive) return -1;
       if (!aAlive && bAlive) return 1;
-
       if (a.status === 'untested' && b.status === 'dead') return -1;
       if (a.status === 'dead' && b.status === 'untested') return 1;
-
       return 0;
     });
-
     saveProxiesList();
     renderProxyTable();
     toast(currentLang === 'en' ? 'Sorted proxies by lowest ping!' : 'پروکسی‌ها بر اساس کمترین پینگ مرتب شدند!', 'success');
   }
 
   function removeDeadProxies() {
-    var dead = state.proxies.filter(function (p) { return p.status === 'dead'; });
-    if (!dead.length) {
-      toast(t('noDeadProxies'), 'info');
+    if (state._cleaningDeadProxies) return;
+    var a = api();
+    var btn = $('btnClearDeadProxies');
+    if (a && typeof a.cleanupDeadProxies === 'function') {
+      state._cleaningDeadProxies = true;
+      if (btn) btn.disabled = true;
+      a.cleanupDeadProxies().then(function (res) {
+        state._cleaningDeadProxies = false;
+        if (btn) btn.disabled = false;
+        if (res && res.ok) {
+          if (res.removed === 0) {
+            toast(t('noDeadProxies'), 'info');
+          } else {
+            state.proxies = Array.isArray(res.proxies) ? res.proxies : state.proxies.filter(function (p) { return p.status !== 'dead'; });
+            updateProxyCounters();
+            populateProfileProxyPicker();
+            populateBulkProxySelect();
+            renderProxyTable();
+            toast(t('deadProxiesRemoved', { count: toFaDigits(res.removed) }), 'success');
+          }
+        } else {
+          toast(friendlyErrorMessage(res && res.error), 'error');
+        }
+      }).catch(function (err) {
+        state._cleaningDeadProxies = false;
+        if (btn) btn.disabled = false;
+        toast(friendlyErrorMessage(err), 'error');
+      });
       return;
     }
-    var count = dead.length;
+    var dead = state.proxies.filter(function (p) { return p.status === 'dead'; });
+    if (!dead.length) { toast(t('noDeadProxies'), 'info'); return; }
     state.proxies = state.proxies.filter(function (p) { return p.status !== 'dead'; });
     saveProxiesList();
     renderProxyTable();
-    toast(t('deadProxiesRemoved', { count: toFaDigits(count) }), 'success');
+    toast(t('deadProxiesRemoved', { count: toFaDigits(dead.length) }), 'success');
   }
 
   function clearAllProxies() {
@@ -2239,13 +4046,51 @@
     if (!q) return state.proxies;
     return state.proxies.filter(function (p) {
       return (
+        (p.name && p.name.toLowerCase().includes(q)) ||
         (p.host && p.host.toLowerCase().includes(q)) ||
         String(p.port).includes(q) ||
         (p.country && p.country.toLowerCase().includes(q)) ||
         (p.countryCode && p.countryCode.toLowerCase().includes(q)) ||
+        (p.isp && p.isp.toLowerCase().includes(q)) ||
         (p.type && p.type.toLowerCase().includes(q))
       );
     });
+  }
+
+  function buildPingBadgeEl(p) {
+    var badgeClass = 'ping-untested';
+    var text = currentLang === 'en' ? 'Untested' : 'تست نشده';
+    if (p.status === 'testing') {
+      badgeClass = 'ping-testing';
+      text = '⚡ ' + (currentLang === 'en' ? 'Testing...' : 'در حال تست...');
+    } else if (p.status === 'alive' && typeof p.latencyMs === 'number') {
+      if (p.latencyMs < 300) badgeClass = 'ping-fast';
+      else if (p.latencyMs < 700) badgeClass = 'ping-med';
+      else badgeClass = 'ping-slow';
+      text = toFaDigits(p.latencyMs) + ' ms';
+    } else if (p.status === 'dead') {
+      badgeClass = 'ping-dead';
+      text = currentLang === 'en' ? 'Dead / Error' : 'قطع / خطا';
+    }
+    return el('span', 'ping-badge ' + badgeClass, text);
+  }
+
+  function buildCountryCellEl(p) {
+    var wrap = el('div', 'country-cell');
+    wrap.appendChild(el('span', 'country-flag', p.flag || '🌐'));
+    var infoCol = el('div');
+    infoCol.style.minWidth = '0';
+    var countryName = p.country || (p.status === 'alive' ? 'Unknown' : '—');
+    var cSpan = el('div', 'country-name', countryName);
+    cSpan.title = countryName;
+    infoCol.appendChild(cSpan);
+    if (p.isp) {
+      var ispSpan = el('div', 'isp-badge', p.isp);
+      ispSpan.title = p.isp;
+      infoCol.appendChild(ispSpan);
+    }
+    wrap.appendChild(infoCol);
+    return wrap;
   }
 
   function renderProxyRow(p) {
@@ -2254,29 +4099,14 @@
 
     var statusCell = tr.querySelector('.cell-status');
     if (statusCell) {
-      var badgeClass = 'ping-untested';
-      var text = currentLang === 'en' ? 'Untested' : 'تست نشده';
-      if (p.status === 'testing') {
-        badgeClass = 'ping-testing';
-        text = '⚡ ' + (currentLang === 'en' ? 'Testing...' : 'در حال تست...');
-      } else if (p.status === 'alive' && typeof p.latencyMs === 'number') {
-        if (p.latencyMs < 300) badgeClass = 'ping-fast';
-        else if (p.latencyMs < 700) badgeClass = 'ping-med';
-        else badgeClass = 'ping-slow';
-        text = toFaDigits(p.latencyMs) + ' ms';
-      } else if (p.status === 'dead') {
-        badgeClass = 'ping-dead';
-        text = currentLang === 'en' ? 'Dead / Error' : 'قطع / خطا';
-      }
-      var safeBadgeClass = ['ping-fast', 'ping-med', 'ping-slow', 'ping-dead', 'ping-testing'].includes(badgeClass) ? badgeClass : 'ping-untested';
-      statusCell.innerHTML = '<span class="ping-badge ' + safeBadgeClass + '">' + escapeHtml(text) + '</span>';
+      clearEl(statusCell);
+      statusCell.appendChild(buildPingBadgeEl(p));
     }
 
     var countryCell = tr.querySelector('.cell-country');
     if (countryCell) {
-      var flag = p.flag || '🌐';
-      var countryName = p.country || (p.status === 'alive' ? 'Unknown' : '—');
-      countryCell.innerHTML = '<div class="country-cell"><span class="country-flag">' + escapeHtml(flag) + '</span><span class="country-name" title="' + escapeHtml(countryName) + '">' + escapeHtml(countryName) + '</span></div>';
+      clearEl(countryCell);
+      countryCell.appendChild(buildCountryCellEl(p));
     }
   }
 
@@ -2286,14 +4116,14 @@
     if (!tbody) return;
 
     var list = getFilteredProxies();
+    clearEl(tbody);
+
     if (!state.proxies.length) {
-      tbody.innerHTML = '';
       if (emptyEl) emptyEl.hidden = false;
       return;
     }
     if (emptyEl) emptyEl.hidden = true;
 
-    tbody.innerHTML = '';
     list.forEach(function (p) {
       var tr = document.createElement('tr');
       tr.id = 'proxy-row-' + p.id;
@@ -2301,68 +4131,103 @@
       // Status / Ping cell
       var tdStatus = document.createElement('td');
       tdStatus.className = 'cell-status';
-      var badgeClass = 'ping-untested';
-      var statusText = currentLang === 'en' ? 'Untested' : 'تست نشده';
-      if (p.status === 'testing') {
-        badgeClass = 'ping-testing';
-        statusText = '⚡ ' + (currentLang === 'en' ? 'Testing...' : 'در حال تست...');
-      } else if (p.status === 'alive' && typeof p.latencyMs === 'number') {
-        if (p.latencyMs < 300) badgeClass = 'ping-fast';
-        else if (p.latencyMs < 700) badgeClass = 'ping-med';
-        else badgeClass = 'ping-slow';
-        statusText = toFaDigits(p.latencyMs) + ' ms';
-      } else if (p.status === 'dead') {
-        badgeClass = 'ping-dead';
-        statusText = currentLang === 'en' ? 'Dead / Error' : 'قطع / خطا';
-      }
-      var safeBadgeClass = ['ping-fast', 'ping-med', 'ping-slow', 'ping-dead', 'ping-testing'].includes(badgeClass) ? badgeClass : 'ping-untested';
-      tdStatus.innerHTML = '<span class="ping-badge ' + safeBadgeClass + '">' + escapeHtml(statusText) + '</span>';
+      tdStatus.appendChild(buildPingBadgeEl(p));
       tr.appendChild(tdStatus);
 
       // Protocol cell
       var tdProto = document.createElement('td');
       var isSocks = p.type === 'socks5';
-      tdProto.innerHTML = '<span class="proto-badge ' + (isSocks ? 'proto-socks5' : 'proto-http') + '">' + escapeHtml((p.type || 'http').toUpperCase()) + '</span>';
+      tdProto.appendChild(el('span', 'proto-badge ' + (isSocks ? 'proto-socks5' : 'proto-http'), (p.type || 'http').toUpperCase()));
       tr.appendChild(tdProto);
 
-      // Host & Port cell
+      // Host & Port cell (with optional Proxy Name badge)
       var tdHost = document.createElement('td');
+      tdHost.className = 'cell-host';
       tdHost.dir = 'ltr';
       tdHost.style.textAlign = 'start';
-      tdHost.innerHTML = '<strong class="mono" style="font-size: 13px; color: #f1f5f9;">' + escapeHtml(p.host) + '</strong><span style="color: var(--text-muted);">:' + escapeHtml(p.port) + '</span>';
+      var nameRow = el('div', 'proxy-name-row');
+      if (p.name && p.name.trim()) {
+        nameRow.appendChild(el('span', 'proxy-name-badge', '🏷️ ' + p.name.trim()));
+      } else {
+        nameRow.appendChild(el('span', 'proxy-name-empty', t('proxyUnnamed')));
+      }
+      tdHost.appendChild(nameRow);
+      var hostPortWrap = document.createElement('div');
+      var strongHost = el('strong', 'mono', p.host || '');
+      strongHost.style.fontSize = '13px';
+      strongHost.style.color = '#f1f5f9';
+      var spanPort = el('span', '', ':' + String(p.port || ''));
+      spanPort.style.color = 'var(--text-muted)';
+      hostPortWrap.appendChild(strongHost);
+      hostPortWrap.appendChild(spanPort);
+      tdHost.appendChild(hostPortWrap);
       tr.appendChild(tdHost);
 
-      // Country cell
+      // Country / ISP cell
       var tdCountry = document.createElement('td');
       tdCountry.className = 'cell-country';
-      var flag = p.flag || '🌐';
-      var countryName = p.country || (p.status === 'alive' ? 'Unknown' : '—');
-      tdCountry.innerHTML = '<div class="country-cell"><span class="country-flag">' + escapeHtml(flag) + '</span><span class="country-name" title="' + escapeHtml(countryName) + '">' + escapeHtml(countryName) + '</span></div>';
+      tdCountry.appendChild(buildCountryCellEl(p));
       tr.appendChild(tdCountry);
 
       // Auth cell
       var tdAuth = document.createElement('td');
       var hasAuth = !!(p.username || p.password);
-      tdAuth.innerHTML = hasAuth ? '<span class="proxy-auth-badge has-auth">🔒 ' + escapeHtml(p.username || 'User') + '</span>' : '<span class="proxy-auth-badge">No Auth</span>';
+      tdAuth.appendChild(el('span', 'proxy-auth-badge' + (hasAuth ? ' has-auth' : ''), hasAuth ? ('🔒 ' + (p.username || 'User')) : 'No Auth'));
       tr.appendChild(tdAuth);
 
-      // Actions cell
+      // Actions cell (pure DOM)
       var tdActions = document.createElement('td');
       tdActions.className = 'proxy-actions-cell';
-      tdActions.innerHTML =
-        '<button type="button" class="btn-table-icon" data-prx-action="test" data-prx-id="' + escapeHtml(p.id) + '" title="Test Ping">⚡</button>' +
-        '<button type="button" class="btn-table-icon" data-prx-action="copy" data-prx-id="' + escapeHtml(p.id) + '" title="Copy">📋</button>' +
-        '<button type="button" class="btn-table-icon btn-table-danger" data-prx-action="delete" data-prx-id="' + escapeHtml(p.id) + '" title="Delete">🗑</button>';
-      tr.appendChild(tdActions);
 
+      var btnAssign = el('button', 'btn-table-icon', '📌');
+      btnAssign.type = 'button';
+      btnAssign.setAttribute('data-prx-action', 'assign');
+      btnAssign.setAttribute('data-prx-id', p.id);
+      btnAssign.title = currentLang === 'en' ? 'Assign to Selected Profiles' : 'تخصیص به پروفایل‌های انتخاب‌شده';
+      tdActions.appendChild(btnAssign);
+
+      var btnTest = el('button', 'btn-table-icon', '⚡');
+      btnTest.type = 'button';
+      btnTest.setAttribute('data-prx-action', 'test');
+      btnTest.setAttribute('data-prx-id', p.id);
+      btnTest.title = currentLang === 'en' ? 'Test Ping' : 'تست پینگ';
+      tdActions.appendChild(btnTest);
+
+      var btnRename = el('button', 'btn-table-icon', '✎');
+      btnRename.type = 'button';
+      btnRename.setAttribute('data-prx-action', 'rename');
+      btnRename.setAttribute('data-prx-id', p.id);
+      btnRename.title = currentLang === 'en' ? 'Rename Proxy' : 'تغییر نام پروکسی';
+      tdActions.appendChild(btnRename);
+
+      var btnCopy = el('button', 'btn-table-icon', '📋');
+      btnCopy.type = 'button';
+      btnCopy.setAttribute('data-prx-action', 'copy');
+      btnCopy.setAttribute('data-prx-id', p.id);
+      btnCopy.title = currentLang === 'en' ? 'Copy' : 'کپی';
+      tdActions.appendChild(btnCopy);
+
+      var btnDel = el('button', 'btn-table-icon btn-table-danger', '🗑');
+      btnDel.type = 'button';
+      btnDel.setAttribute('data-prx-action', 'delete');
+      btnDel.setAttribute('data-prx-id', p.id);
+      btnDel.title = currentLang === 'en' ? 'Delete' : 'حذف';
+      tdActions.appendChild(btnDel);
+
+      tr.appendChild(tdActions);
       tbody.appendChild(tr);
     });
   }
 
   function handleImportBulkProxies() {
+    if (state._importingProxies) return;
+    var a = api();
     var area = $('proxyBulkInput');
+    var nameInp = $('bulkProxyName');
     var defType = $('bulkDefaultType') ? $('bulkDefaultType').value : 'http';
     var text = area ? area.value.trim() : '';
+    var namePrefix = nameInp ? nameInp.value.trim() : '';
+    var btn = $('btnImportProxies');
 
     if (!text) {
       toast(currentLang === 'en' ? 'Please paste your proxy list.' : 'لطفاً لیست پروکسی‌ها را وارد نمایید.', 'error');
@@ -2370,30 +4235,38 @@
       return;
     }
 
-    var parsed = parseBulkProxies(text, defType);
-    if (!parsed.length) {
-      toast(t('noValidProxiesFound'), 'error');
-      return;
-    }
-
-    var addedCount = 0;
-    parsed.forEach(function (p) {
-      var exists = state.proxies.some(function (x) {
-        return x.host.toLowerCase() === p.host.toLowerCase() && String(x.port) === String(p.port);
+    if (a && typeof a.bulkImportProxies === 'function') {
+      state._importingProxies = true;
+      if (btn) btn.disabled = true;
+      a.bulkImportProxies(text, defType, namePrefix).then(function (res) {
+        state._importingProxies = false;
+        if (btn) btn.disabled = false;
+        if (res && res.ok) {
+          state.proxies = Array.isArray(res.proxies) ? res.proxies : state.proxies;
+          updateProxyCounters();
+          populateProfileProxyPicker();
+          populateBulkProxySelect();
+          renderProxyTable();
+          if ((res.added || 0) > 0 || (res.invalid || 0) === 0) {
+            if (area) area.value = '';
+            if (nameInp) nameInp.value = '';
+            var bulkSec = $('proxyBulkImportSection');
+            if (bulkSec) bulkSec.hidden = true;
+          }
+          toast(t('proxiesImported', {
+            added: toFaDigits(res.added || 0),
+            dups: toFaDigits(res.duplicates || 0),
+            invalid: toFaDigits(res.invalid || 0)
+          }), (res.added || 0) > 0 ? 'success' : 'info');
+        } else {
+          toast(friendlyErrorMessage(res && res.error, t('noValidProxiesFound')), 'error');
+        }
+      }).catch(function (err) {
+        state._importingProxies = false;
+        if (btn) btn.disabled = false;
+        toast(friendlyErrorMessage(err), 'error');
       });
-      if (!exists) {
-        state.proxies.push(p);
-        addedCount++;
-      }
-    });
-
-    saveProxiesList();
-    renderProxyTable();
-    if (area) area.value = '';
-    var bulkSec = $('proxyBulkImportSection');
-    if (bulkSec) bulkSec.hidden = true;
-
-    toast(t('proxiesImported', { count: toFaDigits(addedCount) }), 'success');
+    }
   }
 
   function openProxyManagerModal() {
@@ -2402,6 +4275,7 @@
       showOverlay(modal);
       renderProxyTable();
       updateProxyCounters();
+      updateBulkToolbarUI();
     }
   }
 
@@ -2410,22 +4284,20 @@
     if (modal) hideOverlay(modal);
   }
 
-  /* ---------- Events & Setup ---------- */
-
   /* ---------- Internationalization (i18n) ---------- */
 
   function applyLanguage(lang) {
-    currentLang = lang || 'en';
+    currentLang = lang === 'fa' ? 'fa' : 'en';
     localStorage.setItem('app_lang', currentLang);
     document.documentElement.dir = (currentLang === 'fa' ? 'rtl' : 'ltr');
     document.documentElement.lang = currentLang;
 
     var btnToggle = $('btnLangToggle');
     if (btnToggle) btnToggle.textContent = (currentLang === 'fa' ? '🌐 English' : '🌐 فارسی');
+    var btnLockToggle = $('btnLockLangToggle');
+    if (btnLockToggle) btnLockToggle.textContent = (currentLang === 'fa' ? '🌐 English' : '🌐 فارسی');
 
-    // Dynamic data-i18n translation
-    var translatables = document.querySelectorAll('[data-i18n]');
-    translatables.forEach(function (node) {
+    document.querySelectorAll('[data-i18n]').forEach(function (node) {
       var k = node.getAttribute('data-i18n');
       var val = t(k);
       if (!val) return;
@@ -2438,8 +4310,7 @@
 
     var gpuSel = $('fpGpu');
     if (gpuSel) {
-      var groups = gpuSel.querySelectorAll('optgroup');
-      groups.forEach(function (g) {
+      gpuSel.querySelectorAll('optgroup').forEach(function (g) {
         var grp = g.getAttribute('data-group');
         if (grp === 'nvidia') g.label = currentLang === 'en' ? 'NVIDIA GeForce (RTX 40 & 30 Series)' : 'NVIDIA GeForce (سری ۴۰ و ۳۰)';
         else if (grp === 'amd') g.label = currentLang === 'en' ? 'AMD Radeon (RX 7000 & 6000 Series)' : 'AMD Radeon (سری RX 7000 و 6000)';
@@ -2449,15 +4320,35 @@
     }
 
     renderChromiumStatus();
-    renderTagsFilterBar();
+    renderVaultLockUI();
+    renderApiStatusUI();
+    renderSidebarFilters();
     renderProfiles();
+    updateProxyCounters();
+    populateProfileProxyPicker();
+    populateBulkProxySelect();
+    renderProxyTable();
+    renderAuditLogsTable();
+    updateHarmonyStatus();
+    updateCharCount();
   }
 
   function toggleLanguage() {
     applyLanguage(currentLang === 'fa' ? 'en' : 'fa');
   }
 
+  /* ---------- Event Binding ---------- */
+
   function bindEvents() {
+    // Lock Screen
+    var lockForm = $('appLockForm');
+    if (lockForm) lockForm.addEventListener('submit', handleUnlockSubmit);
+    var btnLockLang = $('btnLockLangToggle');
+    if (btnLockLang) btnLockLang.addEventListener('click', toggleLanguage);
+    var btnLockHeader = $('btnLockNowHeader');
+    if (btnLockHeader) btnLockHeader.addEventListener('click', handleLockWorkspace);
+
+    // Profile Form
     var form = $('profileForm');
     if (form) {
       form.addEventListener('submit', function (e) {
@@ -2482,17 +4373,107 @@
       });
     }
 
+    // Modal Tabs (Profile)
+    document.querySelectorAll('#profileModal .modal-tab-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        switchModalTab(btn.getAttribute('data-tab'));
+      });
+    });
+
+    // Multi-Tab Startup URLs + Extensions + Storage Clean inside Profile Modal
+    var btnAddUrl = $('btnAddStartupUrl');
+    if (btnAddUrl) {
+      btnAddUrl.addEventListener('click', function () {
+        state.editingStartupUrls.push('');
+        renderStartupUrlsEditor();
+      });
+    }
+
+    var btnAddExt = $('btnAddExtensionPath');
+    if (btnAddExt) {
+      btnAddExt.addEventListener('click', function () {
+        var inp = $('extensionPathInput');
+        var val = inp ? inp.value.trim() : '';
+        if (!val) return;
+        if (state.editingExtensions.indexOf(val) === -1) {
+          state.editingExtensions.push(val);
+          renderExtensionsEditor();
+        }
+        if (inp) inp.value = '';
+      });
+    }
+
+    var btnPickExt = $('btnPickExtensionDir');
+    if (btnPickExt) {
+      btnPickExt.addEventListener('click', function () {
+        if (state._pickingExtension) return;
+        var a = api();
+        if (!a || typeof a.selectExtensionDir !== 'function') return;
+        state._pickingExtension = true;
+        btnPickExt.disabled = true;
+        a.selectExtensionDir().then(function (res) {
+          state._pickingExtension = false;
+          btnPickExt.disabled = false;
+          if (res && res.ok && !res.canceled && res.path) {
+            if (state.editingExtensions.indexOf(res.path) === -1) {
+              state.editingExtensions.push(res.path);
+              renderExtensionsEditor();
+            }
+          } else if (res && res.error) {
+            toast(friendlyErrorMessage(res.error), 'error');
+          }
+        }).catch(function (err) {
+          state._pickingExtension = false;
+          btnPickExt.disabled = false;
+          toast(friendlyErrorMessage(err), 'error');
+        });
+      });
+    }
+
+    var btnModalClean = $('btnModalCleanCache');
+    if (btnModalClean) {
+      btnModalClean.addEventListener('click', function () {
+        if (state.editingId) handleSafeCleanCache(state.editingId);
+      });
+    }
+
+    var btnModalWipe = $('btnModalWipeData');
+    if (btnModalWipe) {
+      btnModalWipe.addEventListener('click', function () {
+        if (state.editingId) handleWipe(state.editingId);
+      });
+    }
+
+    var btnOpenCookiesModal = $('btnOpenCookiesFromModal');
+    if (btnOpenCookiesModal) {
+      btnOpenCookiesModal.addEventListener('click', function () {
+        if (!state.editingId) {
+          toast(currentLang === 'en' ? 'Save the profile first before managing cookies.' : 'ابتدا پروفایل را ذخیره کنید.', 'info');
+          return;
+        }
+        openCookieModal(state.editingId);
+      });
+    }
+
+    var btnRefreshProfAct = $('btnRefreshProfileActivity');
+    if (btnRefreshProfAct) {
+      btnRefreshProfAct.addEventListener('click', function () {
+        loadProfileActivityTimeline(state.editingId);
+      });
+    }
+
+    // Fingerprint Quick Personas & Harmony
     var btnRandom = $('btnSmartRandomize');
     if (btnRandom) btnRandom.addEventListener('click', function () {
       randomizeFormFingerprint();
       updateHarmonyStatus();
     });
-
     var btnAutoIp = $('btnAutoDetectIp');
     if (btnAutoIp) btnAutoIp.addEventListener('click', handleAutoDetectIp);
-
     var btnGoogleSafe = $('btnGoogleSafePersona');
     if (btnGoogleSafe) btnGoogleSafe.addEventListener('click', generateGoogleSafePersona);
+    var btnWhoerVpnSafe = $('btnWhoerVpnSafe');
+    if (btnWhoerVpnSafe) btnWhoerVpnSafe.addEventListener('click', generateWhoerVpnSafePersona);
 
     var fpOsSelect = $('fpOs');
     if (fpOsSelect) {
@@ -2502,27 +4483,20 @@
         if (!gpuEl) return;
         var curGpu = gpuEl.value || '';
         var isMacGpu = curGpu.indexOf('apple-') === 0;
-        if (selectedOs === 'mac' && !isMacGpu) {
-          gpuEl.value = 'apple-m3';
-        } else if (selectedOs !== 'mac' && isMacGpu) {
-          gpuEl.value = 'nvidia-rtx4070';
-        }
+        if (selectedOs === 'mac' && !isMacGpu) gpuEl.value = 'apple-m3';
+        else if (selectedOs !== 'mac' && isMacGpu) gpuEl.value = 'nvidia-rtx4070';
         updateHarmonyStatus();
       });
     }
 
-    // Bind harmony status updates on all fingerprint field changes
-    var harmonyFields = ['fpGpu', 'fpTimezone', 'fpLanguage', 'fpCores', 'fpMemory', 'fpResolution'];
-    harmonyFields.forEach(function (id) {
-      var el = $(id);
-      if (el) el.addEventListener('change', updateHarmonyStatus);
+    ['fpGpu', 'fpTimezone', 'fpLanguage', 'fpCores', 'fpMemory', 'fpResolution'].forEach(function (id) {
+      var node = $(id);
+      if (node) node.addEventListener('change', updateHarmonyStatus);
     });
-    var harmonyChecks = ['fpCaptchaSafe', 'fpCanvasNoise', 'fpAudioNoise', 'fpWebglNoise', 'fpWebrtcProtection', 'fpDnsProtection'];
-    harmonyChecks.forEach(function (id) {
-      var el = $(id);
-      if (el) el.addEventListener('change', updateHarmonyStatus);
+    ['fpCaptchaSafe', 'fpCanvasNoise', 'fpAudioNoise', 'fpWebglNoise', 'fpWebrtcProtection', 'fpDnsProtection'].forEach(function (id) {
+      var node = $(id);
+      if (node) node.addEventListener('change', updateHarmonyStatus);
     });
-
 
     var proxyCheck = $('proxyEnabled');
     var proxyWrap = $('proxyFieldsWrap');
@@ -2535,10 +4509,305 @@
     var nameInput = $('profileName');
     if (nameInput) nameInput.addEventListener('input', updateCharCount);
 
+    // Sidebar Quick Views & Status Pills
+    var btnFilterAll = $('btnFilterAll');
+    if (btnFilterAll) {
+      btnFilterAll.addEventListener('click', function () {
+        state.quickFilter = 'all';
+        state.selectedGroup = null;
+        renderSidebarFilters();
+        renderProfiles();
+      });
+    }
+    var btnFilterPinned = $('btnFilterPinned');
+    if (btnFilterPinned) {
+      btnFilterPinned.addEventListener('click', function () {
+        state.quickFilter = state.quickFilter === 'pinned' ? 'all' : 'pinned';
+        renderSidebarFilters();
+        renderProfiles();
+      });
+    }
+    document.querySelectorAll('[data-status-filter]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        state.selectedStatus = btn.getAttribute('data-status-filter') || 'all';
+        renderSidebarFilters();
+        renderProfiles();
+      });
+    });
+
+    var btnResetFilters = $('btnResetFilters');
+    if (btnResetFilters) {
+      btnResetFilters.addEventListener('click', function () {
+        state.query = '';
+        state.quickFilter = 'all';
+        state.selectedGroup = null;
+        state.selectedStatus = 'all';
+        state.selectedTag = null;
+        if ($('searchInput')) $('searchInput').value = '';
+        renderSidebarFilters();
+        renderProfiles();
+      });
+    }
+
+    // View Mode Toggle
+    var btnGrid = $('btnViewGrid');
+    var btnList = $('btnViewList');
+    function syncViewButtons() {
+      if (btnGrid) {
+        btnGrid.classList.toggle('active', state.viewMode === 'grid');
+        btnGrid.setAttribute('aria-pressed', state.viewMode === 'grid' ? 'true' : 'false');
+      }
+      if (btnList) {
+        btnList.classList.toggle('active', state.viewMode === 'list');
+        btnList.setAttribute('aria-pressed', state.viewMode === 'list' ? 'true' : 'false');
+      }
+    }
+    syncViewButtons();
+    if (btnGrid) {
+      btnGrid.addEventListener('click', function () {
+        state.viewMode = 'grid';
+        localStorage.setItem('jozmoz_view_mode', 'grid');
+        syncViewButtons();
+        renderProfiles();
+      });
+    }
+    if (btnList) {
+      btnList.addEventListener('click', function () {
+        state.viewMode = 'list';
+        localStorage.setItem('jozmoz_view_mode', 'list');
+        syncViewButtons();
+        renderProfiles();
+      });
+    }
+
+    // Select All & Bulk Toolbar
+    var chkSelectAll = $('chkSelectAllProfiles');
+    if (chkSelectAll) {
+      chkSelectAll.addEventListener('change', function () {
+        var visible = filteredProfiles();
+        if (chkSelectAll.checked) {
+          visible.forEach(function (p) {
+            if (state.selectedIds.indexOf(p.id) === -1) state.selectedIds.push(p.id);
+          });
+        } else {
+          var visMap = {};
+          visible.forEach(function (p) { visMap[p.id] = true; });
+          state.selectedIds = state.selectedIds.filter(function (id) { return !visMap[id]; });
+        }
+        renderProfiles();
+      });
+    }
+
+    if ($('btnBulkClearSelection')) {
+      $('btnBulkClearSelection').addEventListener('click', function () {
+        state.selectedIds = [];
+        renderProfiles();
+      });
+    }
+    if ($('btnBulkLaunch')) $('btnBulkLaunch').addEventListener('click', handleBulkLaunch);
+    if ($('btnBulkStop')) $('btnBulkStop').addEventListener('click', handleBulkStop);
+    if ($('btnBulkAssignProxy')) $('btnBulkAssignProxy').addEventListener('click', function () { handleBulkAssignProxy(); });
+    if ($('btnBulkSetStatus')) $('btnBulkSetStatus').addEventListener('click', handleBulkSetStatus);
+    if ($('btnBulkSetGroup')) $('btnBulkSetGroup').addEventListener('click', handleBulkSetGroup);
+    if ($('btnBulkDelete')) $('btnBulkDelete').addEventListener('click', handleBulkDelete);
+
+    // Event Delegation on #profileGrid (Zero per-card listener leaks)
+    var profileGrid = $('profileGrid');
+    if (profileGrid) {
+      profileGrid.addEventListener('click', function (e) {
+        var newBtn = e.target.closest('[data-action="new-profile"]');
+        if (newBtn) {
+          openProfileModal('create', null);
+          return;
+        }
+        var tagPill = e.target.closest('[data-tag-click]');
+        if (tagPill) {
+          e.stopPropagation();
+          var tag = tagPill.getAttribute('data-tag-click');
+          state.selectedTag = (state.selectedTag === tag) ? null : tag;
+          renderSidebarFilters();
+          renderProfiles();
+          return;
+        }
+        var actionBtn = e.target.closest('[data-action]');
+        if (!actionBtn) return;
+        var action = actionBtn.getAttribute('data-action');
+        if (action === 'select') return; // handled by change event
+
+        var card = actionBtn.closest('.profile-card');
+        var id = card ? card.getAttribute('data-id') : null;
+        if (!id) return;
+        var p = findProfile(id);
+
+        if (action === 'toggle-menu') {
+          e.stopPropagation();
+          var dropdown = card.querySelector('.card-menu-dropdown');
+          if (dropdown) {
+            var wasHidden = dropdown.hidden;
+            closeAllDropdowns();
+            dropdown.hidden = !wasHidden;
+          }
+          return;
+        }
+
+        e.stopPropagation();
+        closeAllDropdowns();
+        if (action === 'launch') handleLaunch(id);
+        else if (action === 'stop') handleStop(id);
+        else if (action === 'edit' && p) openProfileModal('edit', p);
+        else if (action === 'clone') handleClone(id);
+        else if (action === 'pin') handleTogglePin(id);
+        else if (action === 'cookies') openCookieModal(id);
+        else if (action === 'clean-cache') handleSafeCleanCache(id);
+        else if (action === 'randomize') handleRandomize(id);
+        else if (action === 'wipe') handleWipe(id);
+        else if (action === 'delete') handleDelete(id);
+      });
+
+      profileGrid.addEventListener('change', function (e) {
+        var cb = e.target.closest('.card-select-cb');
+        if (!cb) return;
+        var card = cb.closest('.profile-card');
+        var id = card ? card.getAttribute('data-id') : null;
+        if (!id) return;
+        var idx = state.selectedIds.indexOf(id);
+        if (cb.checked && idx === -1) state.selectedIds.push(id);
+        else if (!cb.checked && idx !== -1) state.selectedIds.splice(idx, 1);
+        card.classList.toggle('card-selected', cb.checked);
+        updateBulkToolbarUI();
+      });
+    }
+
+    // Cookie Modal events
+    if ($('cookieModalClose')) $('cookieModalClose').addEventListener('click', closeCookieModal);
+    if ($('btnCloseCookieModal')) $('btnCloseCookieModal').addEventListener('click', closeCookieModal);
+    if ($('cookieModal')) {
+      $('cookieModal').addEventListener('click', function (e) {
+        if (e.target === $('cookieModal')) closeCookieModal();
+      });
+    }
+    document.querySelectorAll('.cookie-tab-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        switchCookieTab(btn.getAttribute('data-cookie-tab'));
+      });
+    });
+    if ($('btnImportCookies')) $('btnImportCookies').addEventListener('click', handleImportCookies);
+    if ($('btnFetchExportCookies')) $('btnFetchExportCookies').addEventListener('click', handleFetchExportCookies);
+    if ($('cookieFileInput')) {
+      $('cookieFileInput').addEventListener('change', function (e) {
+        var file = e.target.files && e.target.files[0];
+        if (!file) return;
+        var reader = new FileReader();
+        reader.onload = function () {
+          if ($('cookieImportText')) $('cookieImportText').value = String(reader.result || '');
+        };
+        reader.readAsText(file);
+      });
+    }
+    if ($('btnCopyExportCookies')) {
+      $('btnCopyExportCookies').addEventListener('click', function () {
+        var txt = ($('cookieExportText') || {}).value || '';
+        if (!txt) return;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(txt).then(function () {
+            toast(currentLang === 'en' ? 'Cookies copied to clipboard.' : 'کوکی‌ها کپی شدند.', 'success');
+          }).catch(function () {});
+        }
+      });
+    }
+    if ($('btnDownloadExportCookies')) {
+      $('btnDownloadExportCookies').addEventListener('click', function () {
+        var txt = ($('cookieExportText') || {}).value || '';
+        if (!txt) return;
+        var fmt = ($('cookieExportFormat') || {}).value || 'json';
+        var ext = fmt === 'netscape' ? 'txt' : 'json';
+        var blob = new Blob([txt], { type: 'text/plain;charset=utf-8' });
+        var url = URL.createObjectURL(blob);
+        var link = document.createElement('a');
+        link.href = url;
+        link.download = 'jozmoz-cookies.' + ext;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      });
+    }
+
+    // Security Center events
+    if ($('btnHeaderSecurity')) $('btnHeaderSecurity').addEventListener('click', function () { openSecurityCenterModal('secTabLock'); });
+    if ($('btnToolsSecurity')) $('btnToolsSecurity').addEventListener('click', function () { closeAllDropdowns(); openSecurityCenterModal('secTabLock'); });
+    if ($('btnToolsBundle')) $('btnToolsBundle').addEventListener('click', function () { closeAllDropdowns(); openSecurityCenterModal('secTabBundle'); });
+    if ($('btnToolsAudit')) $('btnToolsAudit').addEventListener('click', function () { closeAllDropdowns(); openSecurityCenterModal('secTabAudit'); });
+    if ($('securityCenterClose')) $('securityCenterClose').addEventListener('click', closeSecurityCenterModal);
+    if ($('btnCloseSecurityCenter')) $('btnCloseSecurityCenter').addEventListener('click', closeSecurityCenterModal);
+    if ($('securityCenterModal')) {
+      $('securityCenterModal').addEventListener('click', function (e) {
+        if (e.target === $('securityCenterModal')) closeSecurityCenterModal();
+      });
+    }
+    document.querySelectorAll('.sec-tab-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        switchSecurityTab(btn.getAttribute('data-sec-tab'));
+      });
+    });
+
+    if ($('btnSecLockNow')) $('btnSecLockNow').addEventListener('click', handleLockWorkspace);
+    if ($('btnSetMasterPassword')) $('btnSetMasterPassword').addEventListener('click', handleSetMasterPassword);
+    if ($('btnDisableMasterPassword')) $('btnDisableMasterPassword').addEventListener('click', handleDisableMasterPassword);
+    if ($('btnExportBundle')) $('btnExportBundle').addEventListener('click', handleExportBundle);
+    if ($('btnImportBundle')) $('btnImportBundle').addEventListener('click', handleImportBundle);
+    if ($('bundleFileInput')) {
+      $('bundleFileInput').addEventListener('change', function (e) {
+        var file = e.target.files && e.target.files[0];
+        if (!file) {
+          state._bundleBase64 = null;
+          if ($('bundleSelectedFileLabel')) $('bundleSelectedFileLabel').textContent = t('btnChooseBundleFile');
+          return;
+        }
+        if ($('bundleSelectedFileLabel')) $('bundleSelectedFileLabel').textContent = file.name;
+        var reader = new FileReader();
+        reader.onload = function () {
+          var bytes = new Uint8Array(reader.result);
+          var binary = '';
+          for (var i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+          state._bundleBase64 = btoa(binary);
+        };
+        reader.readAsArrayBuffer(file);
+      });
+    }
+
+    if ($('auditFilterInput')) {
+      $('auditFilterInput').addEventListener('input', function () {
+        state.auditFilterQuery = $('auditFilterInput').value || '';
+        renderAuditLogsTable();
+      });
+    }
+    if ($('btnRefreshAuditLog')) $('btnRefreshAuditLog').addEventListener('click', loadAuditLogs);
+    if ($('btnClearAuditLog')) $('btnClearAuditLog').addEventListener('click', handleClearAuditLogs);
+
+    if ($('btnToggleApiToken')) {
+      $('btnToggleApiToken').addEventListener('click', function () {
+        var inp = $('apiTokenInput');
+        if (inp) inp.type = inp.type === 'password' ? 'text' : 'password';
+      });
+    }
+    if ($('btnCopyApiToken')) {
+      $('btnCopyApiToken').addEventListener('click', function () {
+        var tok = ($('apiTokenInput') || {}).value || '';
+        if (!tok) return;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(tok).then(function () {
+            toast(currentLang === 'en' ? 'Bearer token copied.' : 'توکن کپی شد.', 'success');
+          }).catch(function () {});
+        }
+      });
+    }
+    if ($('btnRotateApiToken')) $('btnRotateApiToken').addEventListener('click', handleRotateApiToken);
+    if ($('btnSaveApiSettings')) $('btnSaveApiSettings').addEventListener('click', handleSaveApiSettings);
+
     // Proxy Manager open / close
     var btnHeaderPrx = $('btnHeaderProxies');
     if (btnHeaderPrx) btnHeaderPrx.addEventListener('click', openProxyManagerModal);
-
     var btnToolsPrx = $('btnToolsProxies');
     if (btnToolsPrx) {
       btnToolsPrx.addEventListener('click', function () {
@@ -2546,13 +4815,10 @@
         openProxyManagerModal();
       });
     }
-
     var prxClose = $('proxyManagerClose');
     if (prxClose) prxClose.addEventListener('click', closeProxyManagerModal);
-
     var btnClosePrx = $('btnCloseProxyManager');
     if (btnClosePrx) btnClosePrx.addEventListener('click', closeProxyManagerModal);
-
     var prxModal = $('proxyManagerModal');
     if (prxModal) {
       prxModal.addEventListener('click', function (e) {
@@ -2560,49 +4826,34 @@
       });
     }
 
-    // Proxy Manager actions
-    var btnTestAll = $('btnTestAllProxies');
-    if (btnTestAll) btnTestAll.addEventListener('click', testAllProxiesBatch);
-
-    var btnSortPing = $('btnSortProxiesByPing');
-    if (btnSortPing) btnSortPing.addEventListener('click', sortProxiesByPing);
+    if ($('btnTestAllProxies')) $('btnTestAllProxies').addEventListener('click', testAllProxiesBatch);
+    if ($('btnSortProxiesByPing')) $('btnSortProxiesByPing').addEventListener('click', sortProxiesByPing);
 
     var btnToggleBulk = $('btnToggleBulkImport');
     var bulkSection = $('proxyBulkImportSection');
     if (btnToggleBulk && bulkSection) {
       btnToggleBulk.addEventListener('click', function () {
         bulkSection.hidden = !bulkSection.hidden;
-        if (!bulkSection.hidden) {
-          var area = $('proxyBulkInput');
-          if (area) area.focus();
-        }
+        if (!bulkSection.hidden && $('proxyBulkInput')) $('proxyBulkInput').focus();
       });
     }
-
-    var btnEmptyAdd = $('btnEmptyAddProxies');
-    if (btnEmptyAdd && bulkSection) {
-      btnEmptyAdd.addEventListener('click', function () {
+    if ($('btnEmptyAddProxies') && bulkSection) {
+      $('btnEmptyAddProxies').addEventListener('click', function () {
         bulkSection.hidden = false;
-        var area = $('proxyBulkInput');
-        if (area) area.focus();
+        if ($('proxyBulkInput')) $('proxyBulkInput').focus();
       });
     }
-
-    var btnCancelBulk = $('btnCancelBulkImport');
-    if (btnCancelBulk && bulkSection) {
-      btnCancelBulk.addEventListener('click', function () {
-        bulkSection.hidden = true;
+    if ($('btnCancelBulkImport') && bulkSection) {
+      $('btnCancelBulkImport').addEventListener('click', function () { bulkSection.hidden = true; });
+    }
+    if ($('btnImportProxies')) $('btnImportProxies').addEventListener('click', handleImportBulkProxies);
+    if ($('btnClearDeadProxies')) $('btnClearDeadProxies').addEventListener('click', removeDeadProxies);
+    if ($('btnClearAllProxies')) $('btnClearAllProxies').addEventListener('click', clearAllProxies);
+    if ($('btnRoundRobinAssignProxies')) {
+      $('btnRoundRobinAssignProxies').addEventListener('click', function () {
+        handleBulkAssignProxy('__round_robin__');
       });
     }
-
-    var btnImportPrx = $('btnImportProxies');
-    if (btnImportPrx) btnImportPrx.addEventListener('click', handleImportBulkProxies);
-
-    var btnClearDead = $('btnClearDeadProxies');
-    if (btnClearDead) btnClearDead.addEventListener('click', removeDeadProxies);
-
-    var btnClearAllPrx = $('btnClearAllProxies');
-    if (btnClearAllPrx) btnClearAllPrx.addEventListener('click', clearAllProxies);
 
     var prxFilter = $('proxyFilterInput');
     if (prxFilter) {
@@ -2623,20 +4874,70 @@
         var proxy = state.proxies.find(function (p) { return p.id === id; });
         if (!proxy) return;
 
-        if (action === 'test') {
+        if (action === 'assign') {
+          if (!state.selectedIds.length) {
+            toast(currentLang === 'en' ? 'Select one or more profiles in the workspace first.' : 'ابتدا یک یا چند پروفایل را در فضای کاری انتخاب کنید.', 'info');
+            return;
+          }
+          handleBulkAssignProxy(id);
+        } else if (action === 'test') {
+          if (target.disabled) return;
           target.disabled = true;
           testSingleProxyItem(proxy).then(function () {
             target.disabled = false;
             saveProxiesList();
             updateProxyCounters();
+          }).catch(function () {
+            target.disabled = false;
+          });
+        } else if (action === 'rename') {
+          var tr = $('proxy-row-' + id);
+          var nameRowEl = tr ? tr.querySelector('.proxy-name-row') : null;
+          if (!nameRowEl || nameRowEl.querySelector('.proxy-inline-rename')) return;
+          clearEl(nameRowEl);
+          var editWrap = el('div', 'proxy-inline-rename');
+          var inp = document.createElement('input');
+          inp.type = 'text';
+          inp.maxLength = 80;
+          inp.value = proxy.name || '';
+          inp.placeholder = t('placeholderProxyName');
+          var btnSaveName = el('button', 'btn btn-primary btn-xs', '✓');
+          btnSaveName.type = 'button';
+          var btnCancelName = el('button', 'btn btn-ghost btn-xs', '✕');
+          btnCancelName.type = 'button';
+          editWrap.appendChild(inp);
+          editWrap.appendChild(btnSaveName);
+          editWrap.appendChild(btnCancelName);
+          nameRowEl.appendChild(editWrap);
+          inp.focus();
+          inp.select();
+
+          var commitRename = function () {
+            proxy.name = inp.value.trim().slice(0, 80);
+            saveProxiesList();
+            populateProfileProxyPicker();
+            populateBulkProxySelect();
+            renderProxyTable();
+            toast(t('proxyRenamed'), 'success');
+          };
+          var cancelRename = function () {
+            renderProxyTable();
+          };
+          btnSaveName.addEventListener('click', commitRename);
+          btnCancelName.addEventListener('click', cancelRename);
+          inp.addEventListener('keydown', function (ev) {
+            if (ev.key === 'Enter') {
+              ev.preventDefault();
+              commitRename();
+            } else if (ev.key === 'Escape') {
+              ev.preventDefault();
+              cancelRename();
+            }
           });
         } else if (action === 'copy') {
-          var str = '';
-          if (proxy.username && proxy.password) {
-            str = (proxy.type || 'http') + '://' + encodeURIComponent(proxy.username) + ':' + encodeURIComponent(proxy.password) + '@' + proxy.host + ':' + proxy.port;
-          } else {
-            str = (proxy.type || 'http') + '://' + proxy.host + ':' + proxy.port;
-          }
+          var str = (proxy.username && proxy.password)
+            ? ((proxy.type || 'http') + '://' + encodeURIComponent(proxy.username) + ':' + encodeURIComponent(proxy.password) + '@' + proxy.host + ':' + proxy.port)
+            : ((proxy.type || 'http') + '://' + proxy.host + ':' + proxy.port);
           if (navigator.clipboard && navigator.clipboard.writeText) {
             navigator.clipboard.writeText(str).then(function () {
               toast(t('proxyCopied'), 'success');
@@ -2656,7 +4957,6 @@
       });
     }
 
-    // Profile Proxy Picker & Manager button from Profile
     var picker = $('profileProxyPicker');
     if (picker) {
       picker.addEventListener('change', function () {
@@ -2669,27 +4969,9 @@
           $('proxyPort').value = String(selected.port);
           $('proxyUser').value = selected.username || '';
           $('proxyPass').value = selected.password || '';
-
-          // Auto-fill timezone from proxy geo data if available
+          if ($('proxyName')) $('proxyName').value = selected.name || '';
           if (selected.timezone) {
-            var tzSelect = $('fpTimezone');
-            if (tzSelect) {
-              var exists = false;
-              for (var i = 0; i < tzSelect.options.length; i++) {
-                if (tzSelect.options[i].value === selected.timezone) {
-                  exists = true;
-                  break;
-                }
-              }
-              if (!exists) {
-                var opt = document.createElement('option');
-                opt.value = selected.timezone;
-                opt.textContent = selected.timezone + ' (' + (selected.city || selected.country || '') + ')';
-                tzSelect.appendChild(opt);
-              }
-              tzSelect.value = selected.timezone;
-            }
-            // Auto-match language based on country
+            setSelectValueSafe($('fpTimezone'), selected.timezone, selected.timezone + ' (' + (selected.city || selected.country || '') + ')');
             var langSelect = $('fpLanguage');
             if (langSelect && selected.countryCode) {
               if (selected.countryCode === 'TR') langSelect.value = 'tr-TR';
@@ -2700,7 +4982,6 @@
               else langSelect.value = 'en-US';
             }
           }
-
           toast(t('proxyAutoFilled'), 'success');
           updateHarmonyStatus();
         }
@@ -2708,34 +4989,21 @@
     }
 
     var btnOpenPrxFromProf = $('btnOpenProxyManagerFromProfile');
-    if (btnOpenPrxFromProf) {
-      btnOpenPrxFromProf.addEventListener('click', function () {
-        openProxyManagerModal();
-      });
-    }
+    if (btnOpenPrxFromProf) btnOpenPrxFromProf.addEventListener('click', openProxyManagerModal);
 
+    // Escape closes top-most non-lock modal
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') {
-        // Confirm dialog has top priority — it registers its own Escape
-        // handler; do not let this global one close the modal underneath it.
         if (state._confirmOpen) return;
-        var prxModal = $('proxyManagerModal');
-        if (prxModal && !prxModal.hidden) {
-          closeProxyManagerModal();
-          return;
-        }
+        if ($('cookieModal') && !$('cookieModal').hidden) { closeCookieModal(); return; }
+        if ($('securityCenterModal') && !$('securityCenterModal').hidden) { closeSecurityCenterModal(); return; }
+        if ($('proxyManagerModal') && !$('proxyManagerModal').hidden) { closeProxyManagerModal(); return; }
         closeProfileModal();
       }
     });
 
-    var btnEmpty = $('btnEmptyNew');
-    if (btnEmpty) btnEmpty.addEventListener('click', function () { openProfileModal('create', null); });
-
-    var btnNewCard = $('newProfileCard');
-    if (btnNewCard) btnNewCard.addEventListener('click', function () { openProfileModal('create', null); });
-
-    var btnHeaderNew = $('btnHeaderNew');
-    if (btnHeaderNew) btnHeaderNew.addEventListener('click', function () { openProfileModal('create', null); });
+    if ($('btnEmptyNew')) $('btnEmptyNew').addEventListener('click', function () { openProfileModal('create', null); });
+    if ($('btnHeaderNew')) $('btnHeaderNew').addEventListener('click', function () { openProfileModal('create', null); });
 
     var btnTools = $('btnToolsMenu');
     var toolsMenu = $('toolsDropdown');
@@ -2749,31 +5017,21 @@
       });
     }
 
-    document.querySelectorAll('.modal-tab-btn').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        switchModalTab(btn.getAttribute('data-tab'));
-      });
-    });
-
     document.addEventListener('click', function () {
       closeAllDropdowns();
     });
 
-    var btnTestProxy = $('btnTestProxy');
-    if (btnTestProxy) btnTestProxy.addEventListener('click', handleTestProxy);
+    if ($('btnTestProxy')) $('btnTestProxy').addEventListener('click', handleTestProxy);
 
-    var btnAdmin = $('btnContactAdmin');
-    if (btnAdmin) {
-      btnAdmin.addEventListener('click', function () {
+    if ($('btnContactAdmin')) {
+      $('btnContactAdmin').addEventListener('click', function () {
         var a = api();
         if (a && typeof a.openExternal === 'function') a.openExternal('https://t.me/jozm0z');
         else window.open('https://t.me/jozm0z', '_blank');
       });
     }
-
-    var linkAdmin = $('linkContactAdmin');
-    if (linkAdmin) {
-      linkAdmin.addEventListener('click', function (e) {
+    if ($('linkContactAdmin')) {
+      $('linkContactAdmin').addEventListener('click', function (e) {
         e.preventDefault();
         var a = api();
         if (a && typeof a.openExternal === 'function') a.openExternal('https://t.me/jozm0z');
@@ -2781,23 +5039,15 @@
       });
     }
 
-    var btnData = $('btnDataFolder');
-    if (btnData) btnData.addEventListener('click', handleOpenDataFolder);
-
-    var btnWipeAll = $('btnWipeAll');
-    if (btnWipeAll) btnWipeAll.addEventListener('click', handleWipeAll);
-
-    var btnDl = $('btnDownloadChromium');
-    if (btnDl) btnDl.addEventListener('click', handleDownloadChromium);
-
-    var btnBannerDl = $('btnBannerDownload');
-    if (btnBannerDl) btnBannerDl.addEventListener('click', handleDownloadChromium);
-
-    var btnBannerX = $('btnBannerDismiss');
-    if (btnBannerX) btnBannerX.addEventListener('click', function () {
-      var banner = $('noBrowserBanner');
-      if (banner) banner.hidden = true;
-    });
+    if ($('btnDataFolder')) $('btnDataFolder').addEventListener('click', handleOpenDataFolder);
+    if ($('btnWipeAll')) $('btnWipeAll').addEventListener('click', handleWipeAll);
+    if ($('btnDownloadChromium')) $('btnDownloadChromium').addEventListener('click', handleDownloadChromium);
+    if ($('btnBannerDownload')) $('btnBannerDownload').addEventListener('click', handleDownloadChromium);
+    if ($('btnBannerDismiss')) {
+      $('btnBannerDismiss').addEventListener('click', function () {
+        if ($('noBrowserBanner')) $('noBrowserBanner').hidden = true;
+      });
+    }
 
     var search = $('searchInput');
     if (search) {
@@ -2807,14 +5057,15 @@
       });
     }
 
-    // Live reactive listener for browser process status
     var a = api();
     if (a && typeof a.onBrowserStatus === 'function') {
       try {
-        a.onBrowserStatus(function (snapshot) {
+        if (typeof state._unsubBrowserStatus === 'function') state._unsubBrowserStatus();
+        state._unsubBrowserStatus = a.onBrowserStatus(function (snapshot) {
           if (snapshot && Array.isArray(snapshot.running)) {
             state.activeIds = snapshot.running;
             state.activeCounts = snapshot.counts || {};
+            renderSidebarFilters();
             renderProfiles();
           }
         });
@@ -2827,10 +5078,17 @@
     applyLanguage(currentLang);
     updateCharCount();
     hideProgress();
-    loadProfiles();
-    loadProxiesList();
-    refreshChromiumStatus();
-    setInterval(function () { refreshChromiumStatus(); }, 30000);
+    refreshVaultStatus().then(function () {
+      loadWorkspaceData();
+    });
+    if (state._statusPollTimer) clearInterval(state._statusPollTimer);
+    state._statusPollTimer = setInterval(function () {
+      refreshChromiumStatus();
+    }, 30000);
+    window.addEventListener('beforeunload', function () {
+      if (state._statusPollTimer) { clearInterval(state._statusPollTimer); state._statusPollTimer = null; }
+      if (typeof state._unsubBrowserStatus === 'function') { try { state._unsubBrowserStatus(); } catch (_) {} state._unsubBrowserStatus = null; }
+    });
   }
 
   if (document.readyState === 'loading') {
@@ -2839,4 +5097,3 @@
     init();
   }
 })();
-

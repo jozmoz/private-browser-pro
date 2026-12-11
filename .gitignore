@@ -22,6 +22,19 @@ data/profiles.json
 data/proxies.json
 data/profiles.json.tmp
 data/proxies.json.tmp
+data/vault.json
+data/vault.json.tmp
+data/vault.json.bak
+data/audit.json
+data/audit.json.tmp
+data/audit.json.bak
+data/api-config.json
+data/api-config.json.tmp
+data/api-config.json.bak
+data/*.bak
+data/*.tmp
+data/*.corrupt-*.json
+*.jozmoz
 
 # Logs and runtime traces
 *.log
@@ -49,4 +62,6 @@ desktop.ini
 
 # Internal workspace & test artifacts
 workspace/
+.agents/
+AGENTS.md
 

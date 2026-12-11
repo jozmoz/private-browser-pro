@@ -2,6 +2,7 @@ package com.jozmoz.privatebrowser.data
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import com.jozmoz.privatebrowser.net.UrlSanitizer
 
 @Entity(tableName = "profiles")
 data class Profile(
@@ -13,6 +14,15 @@ data class Profile(
     val tags: String = "",
     val notes: String = "",
     val lastLaunched: Long = 0L,
+
+    // Workspace organization fields aligned with desktop jozmoz
+    val groupName: String = "",
+    val status: String = STATUS_READY,
+    val pinned: Boolean = false,
+    val startupUrls: String = "",
+    val createdAt: Long = 0L,
+    val proxyStatus: String = PROXY_UNTESTED,
+    val proxyLatencyMs: Long = 0L,
 
     // Fingerprint fields
     val os: String = "windows",
@@ -34,7 +44,7 @@ data class Profile(
     val dnsProtection: Boolean = true,
 
     // Proxy fields (non-secret metadata only; credentials live in
-    // ProxyCredentialStore encrypted with a keystore-backed key)
+    // ProxyCredentialStore encrypted with an AndroidKeyStore AES-GCM key)
     val proxyEnabled: Boolean = false,
     val proxyType: String = "http",
     val proxyHost: String = "",
@@ -49,4 +59,19 @@ data class Profile(
         replaceWith = ReplaceWith("ProxyCredentialStore.getPass(context, id)")
     )
     val proxyPass: String = ""
-)
+) {
+    fun resolvedStartupUrls(): List<String> = UrlSanitizer.parseStartupUrls(startupUrls, startupUrl)
+
+    companion object {
+        const val STATUS_READY = "ready"
+        const val STATUS_ACTIVE = "active"
+        const val STATUS_REVIEW = "review"
+        const val STATUS_ARCHIVED = "archived"
+
+        const val PROXY_UNTESTED = "untested"
+        const val PROXY_ALIVE = "alive"
+        const val PROXY_DEAD = "dead"
+
+        val VALID_STATUSES = listOf(STATUS_READY, STATUS_ACTIVE, STATUS_REVIEW, STATUS_ARCHIVED)
+    }
+}

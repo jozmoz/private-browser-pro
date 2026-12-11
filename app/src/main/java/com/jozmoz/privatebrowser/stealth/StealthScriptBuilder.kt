@@ -4,10 +4,19 @@ import com.jozmoz.privatebrowser.data.Profile
 import org.json.JSONArray
 import org.json.JSONObject
 
+/**
+ * Generates the per-profile anti-detect JavaScript injection payload for Android WebView.
+ *
+ * Security & Trusted Types invariants:
+ * - Zero Blob URLs or Worker wrappers (100% compatible with `require-trusted-types-for 'script'`).
+ * - Idempotent across repeated `onPageStarted` / `addDocumentStartJavaScript` evaluations.
+ */
 object StealthScriptBuilder {
 
-    fun build(profile: Profile): String {
-        val platform = when (profile.os.lowercase()) {
+    fun build(profile: Profile, realChromeMajor: String = "136"): String {
+        val safeMajor = realChromeMajor.filter { it.isDigit() }.ifBlank { "136" }
+        val osLower = profile.os.lowercase()
+        val platform = when (osLower) {
             "mac" -> "MacIntel"
             "linux" -> "Linux x86_64"
             "android" -> "Linux armv8l"
@@ -17,22 +26,23 @@ object StealthScriptBuilder {
         val ua = if (profile.userAgent.isNotBlank()) {
             profile.userAgent
         } else {
-            when (profile.os.lowercase()) {
-                "mac" -> "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
-                "linux" -> "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
-                "android" -> "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36"
-                else -> "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
+            when (osLower) {
+                "mac" -> "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$safeMajor.0.0.0 Safari/537.36"
+                "linux" -> "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$safeMajor.0.0.0 Safari/537.36"
+                "android" -> "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$safeMajor.0.0.0 Mobile Safari/537.36"
+                else -> "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$safeMajor.0.0.0 Safari/537.36"
             }
         }
 
         val resParts = profile.resolution.split("x", "X")
-        val screenWidth = resParts.getOrNull(0)?.toIntOrNull() ?: 1920
-        val screenHeight = resParts.getOrNull(1)?.toIntOrNull() ?: 1080
+        val screenWidth = (resParts.getOrNull(0)?.trim()?.toIntOrNull() ?: 1920).coerceIn(320, 7680)
+        val screenHeight = (resParts.getOrNull(1)?.trim()?.toIntOrNull() ?: 1080).coerceIn(320, 4320)
 
+        val primaryLang = profile.language.trim().ifBlank { "en-US" }
         val languagesJson = JSONArray().apply {
-            put(profile.language)
-            val baseLang = profile.language.split("-")[0]
-            if (baseLang != profile.language) {
+            put(primaryLang)
+            val baseLang = primaryLang.split("-", "_")[0]
+            if (baseLang.isNotBlank() && baseLang != primaryLang) {
                 put(baseLang)
             }
             if (baseLang != "en") {
@@ -41,10 +51,23 @@ object StealthScriptBuilder {
             }
         }
 
+        val isCrossOs = osLower != "android"
+        val isMobile = osLower == "android"
+        val osPlatformName = when (osLower) {
+            "mac" -> "macOS"
+            "linux" -> "Linux"
+            "android" -> "Android"
+            else -> "Windows"
+        }
+
         val config = JSONObject().apply {
-            put("hardwareConcurrency", profile.hardwareConcurrency)
-            put("deviceMemory", profile.deviceMemory)
+            put("chromeMajor", safeMajor)
+            put("hardwareConcurrency", profile.hardwareConcurrency.coerceIn(1, 128))
+            put("deviceMemory", profile.deviceMemory.coerceIn(1, 128))
             put("platform", platform)
+            put("osPlatform", osPlatformName)
+            put("isCrossOs", isCrossOs)
+            put("isMobile", isMobile)
             put("userAgent", ua)
             put("languages", languagesJson)
             put("screenWidth", screenWidth)
@@ -52,265 +75,472 @@ object StealthScriptBuilder {
             put("canvasNoise", profile.canvasNoise)
             put("audioNoise", profile.audioNoise)
             put("webglNoise", profile.webglNoise)
+            put("captchaSafe", profile.captchaSafe)
             put("webglVendor", profile.webglVendor)
             put("webglRenderer", profile.webglRenderer)
             put("webrtcProtection", profile.webrtcProtection)
-            put("timezone", profile.timezone)
+            put("timezone", profile.timezone.trim())
         }
+
+        val configLiteral = config.toString()
+            .replace("</", "<\\/")
+            .replace("\u2028", "\\u2028")
+            .replace("\u2029", "\\u2029")
 
         return """
             (function() {
-                const cfg = ${config};
-
-                // 1. Native Function Masking
-                const nativeToString = Function.prototype.toString;
-                const hookedFns = new WeakMap();
-                function makeNative(fn, name) {
-                    hookedFns.set(fn, name || fn.name || '');
-                    return fn;
+                'use strict';
+                const STEALTH_FLAG = Symbol.for('jozmoz.stealth.applied');
+                if (window[STEALTH_FLAG]) return;
+                try {
+                    Object.defineProperty(window, STEALTH_FLAG, {
+                        value: true,
+                        writable: false,
+                        enumerable: false,
+                        configurable: false
+                    });
+                } catch (_) {
+                    return;
                 }
-                Function.prototype.toString = function() {
-                    if (hookedFns.has(this)) {
-                        return 'function ' + hookedFns.get(this) + '() { [native code] }';
+
+                const cfg = $configLiteral;
+                const sharedHookedFns = new WeakMap();
+
+                function makeGetter(propName, fn) {
+                    const getter = Object.getOwnPropertyDescriptor({
+                        get [propName]() {
+                            return fn.call(this);
+                        }
+                    }, propName).get;
+                    sharedHookedFns.set(getter, 'get ' + propName);
+                    return getter;
+                }
+
+                function makeMethod(methodName, length, fn) {
+                    const method = ({
+                        [methodName](...args) {
+                            return fn.apply(this, args);
+                        }
+                    })[methodName];
+                    try {
+                        Object.defineProperty(method, 'length', {
+                            value: length,
+                            writable: false,
+                            enumerable: false,
+                            configurable: true
+                        });
+                    } catch (_) {}
+                    sharedHookedFns.set(method, methodName);
+                    return method;
+                }
+
+                function defineProtoGetter(proto, prop, computeVal) {
+                    if (!proto) return;
+                    const origDesc = Object.getOwnPropertyDescriptor(proto, prop);
+                    if (!origDesc || typeof origDesc.get !== 'function') return;
+                    const origGet = origDesc.get;
+                    Object.defineProperty(proto, prop, {
+                        get: makeGetter(prop, function() {
+                            const realVal = origGet.call(this);
+                            return computeVal.call(this, realVal);
+                        }),
+                        configurable: true,
+                        enumerable: origDesc.enumerable !== false
+                    });
+                }
+
+                // 1. Native Function.prototype.toString Masking
+                try {
+                    const nativeToString = Function.prototype.toString;
+                    Function.prototype.toString = makeMethod('toString', 0, function() {
+                        if (sharedHookedFns.has(this)) {
+                            return 'function ' + sharedHookedFns.get(this) + '() { [native code] }';
+                        }
+                        return nativeToString.call(this);
+                    });
+                } catch (_) {}
+
+                // 2. Navigator Prototype Overrides
+                try {
+                    const navProto = Navigator.prototype;
+                    const frozenLangs = Object.freeze((cfg.languages && cfg.languages.length ? cfg.languages : ['en-US', 'en']).slice());
+                    defineProtoGetter(navProto, 'hardwareConcurrency', () => cfg.hardwareConcurrency);
+                    defineProtoGetter(navProto, 'deviceMemory', () => cfg.deviceMemory);
+                    defineProtoGetter(navProto, 'language', () => frozenLangs[0]);
+                    defineProtoGetter(navProto, 'languages', () => frozenLangs);
+                    defineProtoGetter(navProto, 'webdriver', () => false);
+                    if (cfg.isCrossOs) {
+                        defineProtoGetter(navProto, 'platform', () => cfg.platform);
+                        defineProtoGetter(navProto, 'userAgent', () => cfg.userAgent);
+                        defineProtoGetter(navProto, 'appVersion', () => cfg.userAgent.replace(/^Mozilla\//, ''));
                     }
-                    return nativeToString.call(this);
-                };
-                makeNative(Function.prototype.toString, 'toString');
+                } catch (_) {}
 
-                // 2. Navigator Overrides
+                // 3. Client Hints (NavigatorUAData prototype only)
                 try {
-                    const nav = Navigator.prototype;
-
-                    Object.defineProperty(nav, 'userAgent', {
-                        get: makeNative(function userAgent() { return cfg.userAgent; }, 'get userAgent'),
-                        configurable: true, enumerable: true
-                    });
-
-                    Object.defineProperty(nav, 'platform', {
-                        get: makeNative(function platform() { return cfg.platform; }, 'get platform'),
-                        configurable: true, enumerable: true
-                    });
-
-                    Object.defineProperty(nav, 'hardwareConcurrency', {
-                        get: makeNative(function hardwareConcurrency() { return cfg.hardwareConcurrency; }, 'get hardwareConcurrency'),
-                        configurable: true, enumerable: true
-                    });
-
-                    Object.defineProperty(nav, 'deviceMemory', {
-                        get: makeNative(function deviceMemory() { return cfg.deviceMemory; }, 'get deviceMemory'),
-                        configurable: true, enumerable: true
-                    });
-
-                    Object.defineProperty(nav, 'languages', {
-                        get: makeNative(function languages() { return cfg.languages; }, 'get languages'),
-                        configurable: true, enumerable: true
-                    });
-
-                    Object.defineProperty(nav, 'webdriver', {
-                        get: makeNative(function webdriver() { return undefined; }, 'get webdriver'),
-                        configurable: true, enumerable: true
-                    });
-                } catch(e) {}
-
-                // 3. Client Hints (navigator.userAgentData)
-                try {
-                    const uad = {
-                        brands: [
-                            { brand: 'Chromium', version: '130' },
-                            { brand: 'Google Chrome', version: '130' },
-                            { brand: 'Not?A_Brand', version: '24' }
-                        ],
-                        mobile: cfg.platform.includes('arm') || cfg.platform.includes('Android'),
-                        platform: cfg.platform.includes('Win') ? 'Windows' : (cfg.platform.includes('Mac') ? 'macOS' : 'Linux'),
-                        getHighEntropyValues: makeNative(function getHighEntropyValues() {
-                            return Promise.resolve({
-                                architecture: 'x86',
-                                bitness: '64',
-                                brands: uad.brands,
-                                mobile: uad.mobile,
-                                platform: uad.platform
+                    if (typeof NavigatorUAData !== 'undefined' && NavigatorUAData.prototype && cfg.isCrossOs) {
+                        const UADProto = NavigatorUAData.prototype;
+                        defineProtoGetter(UADProto, 'platform', () => cfg.osPlatform);
+                        defineProtoGetter(UADProto, 'mobile', () => cfg.isMobile);
+                        const origGetHighEntropy = UADProto.getHighEntropyValues;
+                        if (typeof origGetHighEntropy === 'function') {
+                            UADProto.getHighEntropyValues = makeMethod('getHighEntropyValues', 1, function(hints) {
+                                return origGetHighEntropy.call(this, hints).then((data) => {
+                                    if (!data || typeof data !== 'object') return data;
+                                    const out = Object.assign({}, data);
+                                    if ('platform' in out) out.platform = cfg.osPlatform;
+                                    if ('mobile' in out) out.mobile = cfg.isMobile;
+                                    if ('architecture' in out) out.architecture = cfg.isMobile ? 'arm' : 'x86';
+                                    if ('bitness' in out) out.bitness = '64';
+                                    if ('model' in out && !cfg.isMobile) out.model = '';
+                                    return out;
+                                });
                             });
-                        }, 'getHighEntropyValues')
-                    };
-                    Object.defineProperty(Navigator.prototype, 'userAgentData', {
-                        get: makeNative(function userAgentData() { return uad; }, 'get userAgentData'),
-                        configurable: true, enumerable: true
-                    });
-                } catch(e) {}
-
-                // 4. Screen Resolution
-                try {
-                    const scr = Screen.prototype;
-                    Object.defineProperty(scr, 'width', { get: makeNative(function width() { return cfg.screenWidth; }, 'get width') });
-                    Object.defineProperty(scr, 'height', { get: makeNative(function height() { return cfg.screenHeight; }, 'get height') });
-                    Object.defineProperty(scr, 'availWidth', { get: makeNative(function availWidth() { return cfg.screenWidth; }, 'get availWidth') });
-                    Object.defineProperty(scr, 'availHeight', { get: makeNative(function availHeight() { return cfg.screenHeight - 40; }, 'get availHeight') });
-                } catch(e) {}
-
-                // 5. WebGL Vendor & Renderer Spoofing
-                try {
-                    function hookContext(proto) {
-                        if (!proto) return;
-                        const origGetParameter = proto.getParameter;
-                        proto.getParameter = makeNative(function getParameter(param) {
-                            if (param === 0x9245) return cfg.webglVendor; // UNMASKED_VENDOR_WEBGL
-                            if (param === 0x9246) return cfg.webglRenderer; // UNMASKED_RENDERER_WEBGL
-                            return origGetParameter.apply(this, arguments);
-                        }, 'getParameter');
+                        }
                     }
-                    if (typeof WebGLRenderingContext !== 'undefined') hookContext(WebGLRenderingContext.prototype);
-                    if (typeof WebGL2RenderingContext !== 'undefined') hookContext(WebGL2RenderingContext.prototype);
-                } catch(e) {}
+                } catch (_) {}
 
-                // 6. Canvas Noise Protection
-                if (cfg.canvasNoise) {
-                    try {
-                        const origToDataURL = HTMLCanvasElement.prototype.toDataURL;
-                        HTMLCanvasElement.prototype.toDataURL = makeNative(function toDataURL() {
-                            const ctx = this.getContext('2d');
-                            if (ctx && this.width > 0 && this.height > 0) {
-                                try {
-                                    const imgData = ctx.getImageData(0, 0, 1, 1);
-                                    imgData.data[0] = (imgData.data[0] + 1) % 256;
-                                    ctx.putImageData(imgData, 0, 0);
-                                } catch(e) {}
+                // 4. Screen Resolution (Prototype only when changed)
+                try {
+                    if (typeof Screen !== 'undefined' && Screen.prototype && window.screen &&
+                        (window.screen.width !== cfg.screenWidth || window.screen.height !== cfg.screenHeight)) {
+                        const scr = Screen.prototype;
+                        defineProtoGetter(scr, 'width', () => cfg.screenWidth);
+                        defineProtoGetter(scr, 'height', () => cfg.screenHeight);
+                        defineProtoGetter(scr, 'availWidth', () => cfg.screenWidth);
+                        defineProtoGetter(scr, 'availHeight', () => Math.max(320, cfg.screenHeight - 40));
+                    }
+                } catch (_) {}
+
+                // 5. WebGL Vendor & Renderer Spoofing (+ optional WebGL buffer tweak when captchaSafe is off)
+                try {
+                    function hookWebGL(proto) {
+                        if (!proto || typeof proto.getParameter !== 'function') return;
+                        const origGetParameter = proto.getParameter;
+                        proto.getParameter = makeMethod('getParameter', 1, function(param) {
+                            const real = origGetParameter.call(this, param);
+                            if (real !== null && real !== undefined) {
+                                if (param === 0x9245 && cfg.webglVendor) return cfg.webglVendor;
+                                if (param === 0x9246 && cfg.webglRenderer) return cfg.webglRenderer;
                             }
-                            return origToDataURL.apply(this, arguments);
-                        }, 'toDataURL');
-                    } catch(e) {}
-                }
+                            return real;
+                        });
+                        if (!cfg.captchaSafe && cfg.webglNoise && typeof proto.readPixels === 'function') {
+                            const origReadPixels = proto.readPixels;
+                            proto.readPixels = makeMethod('readPixels', 7, function(...args) {
+                                const res = origReadPixels.apply(this, args);
+                                try {
+                                    const pixels = args[6];
+                                    if (pixels && pixels.length >= 4 && typeof pixels[0] === 'number') {
+                                        pixels[0] = (pixels[0] ^ 1) & 0xFF;
+                                    }
+                                } catch (_) {}
+                                return res;
+                            });
+                        }
+                    }
+                    if (typeof WebGLRenderingContext !== 'undefined') hookWebGL(WebGLRenderingContext.prototype);
+                    if (typeof WebGL2RenderingContext !== 'undefined') hookWebGL(WebGL2RenderingContext.prototype);
+                } catch (_) {}
 
-                // 7. AudioContext Noise Protection
-                if (cfg.audioNoise) {
-                    try {
-                        if (typeof AudioBuffer !== 'undefined') {
+                // 6. Canvas & Audio Noise (ONLY when captchaSafe is false)
+                if (!cfg.captchaSafe) {
+                    if (cfg.canvasNoise && typeof HTMLCanvasElement !== 'undefined') {
+                        try {
+                            const origToDataURL = HTMLCanvasElement.prototype.toDataURL;
+                            HTMLCanvasElement.prototype.toDataURL = makeMethod('toDataURL', 0, function(...args) {
+                                try {
+                                    if (this.width > 16 && this.height > 16) {
+                                        const copy = document.createElement('canvas');
+                                        copy.width = this.width;
+                                        copy.height = this.height;
+                                        const cctx = copy.getContext('2d');
+                                        if (cctx) {
+                                            cctx.drawImage(this, 0, 0);
+                                            const imgData = cctx.getImageData(0, 0, 1, 1);
+                                            if (imgData.data[3] > 0) imgData.data[0] = (imgData.data[0] + 2) % 256;
+                                            cctx.putImageData(imgData, 0, 0);
+                                            return origToDataURL.apply(copy, args);
+                                        }
+                                    }
+                                } catch (_) {}
+                                return origToDataURL.apply(this, args);
+                            });
+                        } catch (_) {}
+                    }
+
+                    if (cfg.audioNoise && typeof AudioBuffer !== 'undefined') {
+                        try {
                             const origGetChannelData = AudioBuffer.prototype.getChannelData;
-                            AudioBuffer.prototype.getChannelData = makeNative(function getChannelData(ch) {
-                                const buffer = origGetChannelData.apply(this, arguments);
+                            AudioBuffer.prototype.getChannelData = makeMethod('getChannelData', 1, function(ch) {
+                                const buffer = origGetChannelData.call(this, ch);
                                 if (buffer && buffer.length > 0) {
-                                    buffer[0] += 0.0000001;
+                                    buffer[0] += 1e-7;
                                 }
                                 return buffer;
-                            }, 'getChannelData');
-                        }
-                    } catch(e) {}
+                            });
+                        } catch (_) {}
+                    }
                 }
 
-                // 8. WebRTC IP Protection
+                // 7. WebRTC Local/Host IP Leak Protection (zero Blob/Worker)
                 if (cfg.webrtcProtection) {
                     try {
-                        if (typeof window.RTCPeerConnection !== 'undefined') {
-                            const origCreateOffer = window.RTCPeerConnection.prototype.createOffer;
-                            window.RTCPeerConnection.prototype.createOffer = makeNative(function createOffer() {
-                                return origCreateOffer.apply(this, arguments);
-                            }, 'createOffer');
+                        const privateIpRe = /^(10\.|127\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.|fc[0-9a-f]{2}:|fd[0-9a-f]{2}:|fe80:|::1$)/i;
+                        function isLeakyCandidateStr(candStr) {
+                            if (!candStr || typeof candStr !== 'string') return false;
+                            if (candStr.indexOf(' typ host') !== -1) return true;
+                            if (candStr.indexOf('.local') !== -1) return true;
+                            const parts = candStr.split(/\s+/);
+                            if (parts.length > 4 && privateIpRe.test(parts[4])) return true;
+                            return false;
                         }
-                    } catch(e) {}
+                        function scrubSdp(sdp) {
+                            if (!sdp || typeof sdp !== 'string') return sdp;
+                            return sdp.split('\r\n').filter(line => {
+                                if (line.indexOf('a=candidate:') === 0) {
+                                    return !isLeakyCandidateStr(line);
+                                }
+                                return true;
+                            }).join('\r\n');
+                        }
+                        function wrapPeerCtor(CtorName) {
+                            const OrigPC = window[CtorName];
+                            if (typeof OrigPC !== 'function') return;
+                            const WrappedPC = function(config, constraints) {
+                                const nextCfg = config ? Object.assign({}, config) : {};
+                                if (nextCfg.iceServers && Array.isArray(nextCfg.iceServers) && nextCfg.iceServers.length > 0) {
+                                    nextCfg.iceTransportPolicy = 'relay';
+                                }
+                                const pc = new OrigPC(nextCfg, constraints);
+                                const origAddEvent = pc.addEventListener.bind(pc);
+                                pc.addEventListener = function(type, listener, options) {
+                                    if (type === 'icecandidate' && typeof listener === 'function') {
+                                        const filteredListener = function(ev) {
+                                            if (ev && ev.candidate && isLeakyCandidateStr(ev.candidate.candidate)) {
+                                                return;
+                                            }
+                                            return listener.call(this, ev);
+                                        };
+                                        return origAddEvent(type, filteredListener, options);
+                                    }
+                                    return origAddEvent(type, listener, options);
+                                };
+                                let userOnIce = null;
+                                Object.defineProperty(pc, 'onicecandidate', {
+                                    get: () => userOnIce,
+                                    set: (fn) => {
+                                        userOnIce = fn;
+                                        pc.addEventListener('icecandidate', function(ev) {
+                                            if (typeof userOnIce === 'function') userOnIce.call(pc, ev);
+                                        });
+                                    },
+                                    configurable: true
+                                });
+                                const descProps = ['localDescription', 'currentLocalDescription', 'pendingLocalDescription'];
+                                for (let idx = 0; idx < descProps.length; idx++) {
+                                    const propName = descProps[idx];
+                                    const origDesc = Object.getOwnPropertyDescriptor(OrigPC.prototype, propName);
+                                    if (origDesc && typeof origDesc.get === 'function') {
+                                        Object.defineProperty(pc, propName, {
+                                            get: () => {
+                                                const d = origDesc.get.call(pc);
+                                                if (!d || !d.sdp) return d;
+                                                return { type: d.type, sdp: scrubSdp(d.sdp) };
+                                            },
+                                            configurable: true
+                                        });
+                                    }
+                                }
+                                return pc;
+                            };
+                            WrappedPC.prototype = OrigPC.prototype;
+                            try {
+                                Object.defineProperty(WrappedPC, 'length', {
+                                    value: 0,
+                                    writable: false,
+                                    enumerable: false,
+                                    configurable: true
+                                });
+                            } catch (_) {}
+                            sharedHookedFns.set(WrappedPC, CtorName);
+                            window[CtorName] = WrappedPC;
+                        }
+                        wrapPeerCtor('RTCPeerConnection');
+                        wrapPeerCtor('webkitRTCPeerConnection');
+                    } catch (_) {}
                 }
 
-                // 9. Timezone & Date Spoofing
+                // 8. NaN-Proof, DST-Aware Timezone & Date Spoofing
                 if (cfg.timezone && cfg.timezone !== 'system') {
                     try {
                         const targetTz = cfg.timezone;
-                        const origDateTimeFormat = Intl.DateTimeFormat;
-                        function FakeDateTimeFormat(locales, options) {
-                            const opt = Object.assign({}, options);
-                            if (!opt.timeZone) opt.timeZone = targetTz;
-                            return new origDateTimeFormat(locales, opt);
-                        }
-                        FakeDateTimeFormat.prototype = origDateTimeFormat.prototype;
-                        FakeDateTimeFormat.supportedLocalesOf = origDateTimeFormat.supportedLocalesOf;
-                        Intl.DateTimeFormat = makeNative(FakeDateTimeFormat, 'DateTimeFormat');
+                        const OrigDate = Date;
+                        const OrigDTF = Intl.DateTimeFormat;
+                        const actualTz = new OrigDTF().resolvedOptions().timeZone;
+                        if (actualTz !== targetTz) {
+                            const tzPartsFmt = new OrigDTF('en-US', {
+                                timeZone: targetTz,
+                                hourCycle: 'h23',
+                                year: 'numeric', month: '2-digit', day: '2-digit',
+                                hour: '2-digit', minute: '2-digit', second: '2-digit'
+                            });
+                            const tzLongNameFmt = new OrigDTF('en-US', {
+                                timeZone: targetTz,
+                                timeZoneName: 'long'
+                            });
+                            const origGetTime = OrigDate.prototype.getTime;
+                            const origSetTime = OrigDate.prototype.setTime;
+                            const origToLocaleString = OrigDate.prototype.toLocaleString;
+                            const origToLocaleDateString = OrigDate.prototype.toLocaleDateString;
+                            const origToLocaleTimeString = OrigDate.prototype.toLocaleTimeString;
+                            const origResolvedOptions = OrigDTF.prototype.resolvedOptions;
+                            const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+                            const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-                        const origResolvedOptions = origDateTimeFormat.prototype.resolvedOptions;
-                        origDateTimeFormat.prototype.resolvedOptions = makeNative(function resolvedOptions() {
-                            const res = origResolvedOptions.apply(this, arguments);
-                            res.timeZone = targetTz;
-                            return res;
-                        }, 'resolvedOptions');
+                            function pad2(n) { return n < 10 ? '0' + n : '' + n; }
 
-                        const origGetTimezoneOffset = Date.prototype.getTimezoneOffset;
-                        const origGetHours = Date.prototype.getHours;
-                        const origGetMinutes = Date.prototype.getMinutes;
-                        const origGetSeconds = Date.prototype.getSeconds;
-                        const origGetDate = Date.prototype.getDate;
-                        const origGetDay = Date.prototype.getDay;
-                        const origGetMonth = Date.prototype.getMonth;
-                        const origGetFullYear = Date.prototype.getFullYear;
-                        const origGetYear = Date.prototype.getYear;
-                        const origToLocaleString = Date.prototype.toLocaleString;
-                        const origToLocaleDateString = Date.prototype.toLocaleDateString;
-                        const origToLocaleTimeString = Date.prototype.toLocaleTimeString;
-                        const origToDateString = Date.prototype.toDateString;
-                        const origToTimeString = Date.prototype.toTimeString;
-                        const origToString = Date.prototype.toString;
-
-                        function getTargetOffset(d) {
-                            try {
-                                const iso = new origDateTimeFormat('en-US', {
-                                    timeZone: targetTz,
-                                    year: 'numeric', month: '2-digit', day: '2-digit',
-                                    hour: '2-digit', minute: '2-digit', second: '2-digit',
-                                    hour12: false
-                                }).format(d);
-                                const parts = iso.split(/[\/, :]+/);
-                                if (parts.length >= 6) {
-                                    const asUtc = Date.UTC(parseInt(parts[2], 10), parseInt(parts[0], 10) - 1, parseInt(parts[1], 10), parseInt(parts[3], 10) % 24, parseInt(parts[4], 10), parseInt(parts[5], 10));
-                                    return (d.getTime() - asUtc) / 60000;
+                            function getTargetOffset(utcMs) {
+                                if (Number.isNaN(utcMs)) return NaN;
+                                try {
+                                    const parts = tzPartsFmt.formatToParts(utcMs);
+                                    let y = 0, m = 0, d = 0, h = 0, min = 0, s = 0;
+                                    for (let i = 0; i < parts.length; i++) {
+                                        const p = parts[i];
+                                        if (p.type === 'year') y = parseInt(p.value, 10);
+                                        else if (p.type === 'month') m = parseInt(p.value, 10);
+                                        else if (p.type === 'day') d = parseInt(p.value, 10);
+                                        else if (p.type === 'hour') h = parseInt(p.value, 10) % 24;
+                                        else if (p.type === 'minute') min = parseInt(p.value, 10);
+                                        else if (p.type === 'second') s = parseInt(p.value, 10);
+                                    }
+                                    const wallAsUtc = OrigDate.UTC(y, m - 1, d, h, min, s);
+                                    const utcSecMs = Math.floor(utcMs / 1000) * 1000;
+                                    return Math.round((utcSecMs - wallAsUtc) / 60000);
+                                } catch (_) {
+                                    return 0;
                                 }
-                            } catch (e) {}
-                            return origGetTimezoneOffset.call(d);
+                            }
+
+                            function getShiftedInfo(dateObj) {
+                                const ms = origGetTime.call(dateObj);
+                                if (Number.isNaN(ms)) return { valid: false, shifted: null, offsetMin: NaN };
+                                const offsetMin = getTargetOffset(ms);
+                                return { valid: true, ms, shifted: new OrigDate(ms - offsetMin * 60000), offsetMin };
+                            }
+
+                            function formatGmtPart(offsetMin) {
+                                const sign = offsetMin <= 0 ? '+' : '-';
+                                const absMin = Math.abs(offsetMin);
+                                return 'GMT' + sign + pad2(Math.floor(absMin / 60)) + pad2(absMin % 60);
+                            }
+
+                            function getTzLongName(ms) {
+                                try {
+                                    const parts = tzLongNameFmt.formatToParts(ms);
+                                    for (let i = 0; i < parts.length; i++) {
+                                        if (parts[i].type === 'timeZoneName') return parts[i].value;
+                                    }
+                                } catch (_) {}
+                                return targetTz;
+                            }
+
+                            function applyWallSetter(dateObj, utcSetterName, args) {
+                                const info = getShiftedInfo(dateObj);
+                                if (!info.valid) return origSetTime.call(dateObj, NaN);
+                                const sh = info.shifted;
+                                sh[utcSetterName](...args);
+                                const newWallMs = sh.getTime();
+                                if (Number.isNaN(newWallMs)) return origSetTime.call(dateObj, NaN);
+                                const guessUtc = newWallMs + info.offsetMin * 60000;
+                                const refinedOff = getTargetOffset(guessUtc);
+                                return origSetTime.call(dateObj, newWallMs + refinedOff * 60000);
+                            }
+
+                            OrigDate.prototype.getTimezoneOffset = makeMethod('getTimezoneOffset', 0, function() {
+                                return getShiftedInfo(this).offsetMin;
+                            });
+                            OrigDate.prototype.getHours = makeMethod('getHours', 0, function() { const i = getShiftedInfo(this); return i.valid ? i.shifted.getUTCHours() : NaN; });
+                            OrigDate.prototype.getMinutes = makeMethod('getMinutes', 0, function() { const i = getShiftedInfo(this); return i.valid ? i.shifted.getUTCMinutes() : NaN; });
+                            OrigDate.prototype.getSeconds = makeMethod('getSeconds', 0, function() { const i = getShiftedInfo(this); return i.valid ? i.shifted.getUTCSeconds() : NaN; });
+                            OrigDate.prototype.getDate = makeMethod('getDate', 0, function() { const i = getShiftedInfo(this); return i.valid ? i.shifted.getUTCDate() : NaN; });
+                            OrigDate.prototype.getDay = makeMethod('getDay', 0, function() { const i = getShiftedInfo(this); return i.valid ? i.shifted.getUTCDay() : NaN; });
+                            OrigDate.prototype.getMonth = makeMethod('getMonth', 0, function() { const i = getShiftedInfo(this); return i.valid ? i.shifted.getUTCMonth() : NaN; });
+                            OrigDate.prototype.getFullYear = makeMethod('getFullYear', 0, function() { const i = getShiftedInfo(this); return i.valid ? i.shifted.getUTCFullYear() : NaN; });
+                            OrigDate.prototype.getYear = makeMethod('getYear', 0, function() { const i = getShiftedInfo(this); return i.valid ? i.shifted.getUTCFullYear() - 1900 : NaN; });
+
+                            OrigDate.prototype.setHours = makeMethod('setHours', 4, function(...args) { return applyWallSetter(this, 'setUTCHours', args); });
+                            OrigDate.prototype.setMinutes = makeMethod('setMinutes', 3, function(...args) { return applyWallSetter(this, 'setUTCMinutes', args); });
+                            OrigDate.prototype.setSeconds = makeMethod('setSeconds', 2, function(...args) { return applyWallSetter(this, 'setUTCSeconds', args); });
+                            OrigDate.prototype.setMilliseconds = makeMethod('setMilliseconds', 1, function(...args) { return applyWallSetter(this, 'setUTCMilliseconds', args); });
+                            OrigDate.prototype.setDate = makeMethod('setDate', 1, function(...args) { return applyWallSetter(this, 'setUTCDate', args); });
+                            OrigDate.prototype.setMonth = makeMethod('setMonth', 2, function(...args) { return applyWallSetter(this, 'setUTCMonth', args); });
+                            OrigDate.prototype.setFullYear = makeMethod('setFullYear', 3, function(...args) { return applyWallSetter(this, 'setUTCFullYear', args); });
+
+                            OrigDate.prototype.toDateString = makeMethod('toDateString', 0, function() {
+                                const info = getShiftedInfo(this);
+                                if (!info.valid) return 'Invalid Date';
+                                const sh = info.shifted;
+                                return DAYS[sh.getUTCDay()] + ' ' + MONTHS[sh.getUTCMonth()] + ' ' + pad2(sh.getUTCDate()) + ' ' + sh.getUTCFullYear();
+                            });
+                            OrigDate.prototype.toTimeString = makeMethod('toTimeString', 0, function() {
+                                const info = getShiftedInfo(this);
+                                if (!info.valid) return 'Invalid Date';
+                                const sh = info.shifted;
+                                return pad2(sh.getUTCHours()) + ':' + pad2(sh.getUTCMinutes()) + ':' + pad2(sh.getUTCSeconds()) + ' ' +
+                                    formatGmtPart(info.offsetMin) + ' (' + getTzLongName(info.ms) + ')';
+                            });
+                            OrigDate.prototype.toString = makeMethod('toString', 0, function() {
+                                const info = getShiftedInfo(this);
+                                if (!info.valid) return 'Invalid Date';
+                                return this.toDateString() + ' ' + this.toTimeString();
+                            });
+
+                            OrigDate.prototype.toLocaleString = makeMethod('toLocaleString', 0, function(locales, options) {
+                                origGetTime.call(this);
+                                const opt = Object.assign({}, options);
+                                if (!opt.timeZone) opt.timeZone = targetTz;
+                                return origToLocaleString.call(this, locales, opt);
+                            });
+                            OrigDate.prototype.toLocaleDateString = makeMethod('toLocaleDateString', 0, function(locales, options) {
+                                origGetTime.call(this);
+                                const opt = Object.assign({}, options);
+                                if (!opt.timeZone) opt.timeZone = targetTz;
+                                return origToLocaleDateString.call(this, locales, opt);
+                            });
+                            OrigDate.prototype.toLocaleTimeString = makeMethod('toLocaleTimeString', 0, function(locales, options) {
+                                origGetTime.call(this);
+                                const opt = Object.assign({}, options);
+                                if (!opt.timeZone) opt.timeZone = targetTz;
+                                return origToLocaleTimeString.call(this, locales, opt);
+                            });
+
+                            OrigDTF.prototype.resolvedOptions = makeMethod('resolvedOptions', 0, function() {
+                                const res = origResolvedOptions.call(this);
+                                if (!res.timeZone || res.timeZone === actualTz) res.timeZone = targetTz;
+                                return res;
+                            });
+
+                            const FakeDateTimeFormat = function DateTimeFormat(locales, options) {
+                                const opt = Object.assign({}, options);
+                                if (!opt.timeZone) opt.timeZone = targetTz;
+                                if (new.target) return new OrigDTF(locales, opt);
+                                return OrigDTF(locales, opt);
+                            };
+                            FakeDateTimeFormat.prototype = OrigDTF.prototype;
+                            FakeDateTimeFormat.supportedLocalesOf = OrigDTF.supportedLocalesOf;
+                            try {
+                                Object.defineProperty(FakeDateTimeFormat, 'length', {
+                                    value: 0,
+                                    writable: false,
+                                    enumerable: false,
+                                    configurable: true
+                                });
+                            } catch (_) {}
+                            sharedHookedFns.set(FakeDateTimeFormat, 'DateTimeFormat');
+                            Intl.DateTimeFormat = FakeDateTimeFormat;
                         }
-
-                        function getShiftedDate(d) {
-                            const localOff = origGetTimezoneOffset.call(d);
-                            const targetOff = getTargetOffset(d);
-                            return new Date(d.getTime() + (localOff - targetOff) * 60000);
-                        }
-
-                        Date.prototype.getTimezoneOffset = makeNative(function getTimezoneOffset() {
-                            return getTargetOffset(this);
-                        }, 'getTimezoneOffset');
-
-                        Date.prototype.getHours = makeNative(function getHours() { return origGetHours.call(getShiftedDate(this)); }, 'getHours');
-                        Date.prototype.getMinutes = makeNative(function getMinutes() { return origGetMinutes.call(getShiftedDate(this)); }, 'getMinutes');
-                        Date.prototype.getSeconds = makeNative(function getSeconds() { return origGetSeconds.call(getShiftedDate(this)); }, 'getSeconds');
-                        Date.prototype.getDate = makeNative(function getDate() { return origGetDate.call(getShiftedDate(this)); }, 'getDate');
-                        Date.prototype.getDay = makeNative(function getDay() { return origGetDay.call(getShiftedDate(this)); }, 'getDay');
-                        Date.prototype.getMonth = makeNative(function getMonth() { return origGetMonth.call(getShiftedDate(this)); }, 'getMonth');
-                        Date.prototype.getFullYear = makeNative(function getFullYear() { return origGetFullYear.call(getShiftedDate(this)); }, 'getFullYear');
-                        Date.prototype.getYear = makeNative(function getYear() { return origGetYear.call(getShiftedDate(this)); }, 'getYear');
-
-                        Date.prototype.toLocaleString = makeNative(function toLocaleString(locales, options) {
-                            const opt = Object.assign({}, options);
-                            if (!opt.timeZone) opt.timeZone = targetTz;
-                            return origToLocaleString.call(this, locales, opt);
-                        }, 'toLocaleString');
-
-                        Date.prototype.toLocaleDateString = makeNative(function toLocaleDateString(locales, options) {
-                            const opt = Object.assign({}, options);
-                            if (!opt.timeZone) opt.timeZone = targetTz;
-                            return origToLocaleDateString.call(this, locales, opt);
-                        }, 'toLocaleDateString');
-
-                        Date.prototype.toLocaleTimeString = makeNative(function toLocaleTimeString(locales, options) {
-                            const opt = Object.assign({}, options);
-                            if (!opt.timeZone) opt.timeZone = targetTz;
-                            return origToLocaleTimeString.call(this, locales, opt);
-                        }, 'toLocaleTimeString');
-
-                        Date.prototype.toDateString = makeNative(function toDateString() {
-                            return origToDateString.call(getShiftedDate(this));
-                        }, 'toDateString');
-
-                        Date.prototype.toTimeString = makeNative(function toTimeString() {
-                            return origToTimeString.call(getShiftedDate(this));
-                        }, 'toTimeString');
-
-                        Date.prototype.toString = makeNative(function toString() {
-                            return origToString.call(getShiftedDate(this));
-                        }, 'toString');
-                    } catch(e) {}
+                    } catch (_) {}
                 }
             })();
         """.trimIndent()
