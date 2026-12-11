@@ -1,14 +1,25 @@
-const { app, BrowserWindow, ipcMain, shell, safeStorage, session } = require('electron');
+let electronApi = {};
+try {
+  const loaded = require('electron');
+  if (loaded && typeof loaded === 'object') electronApi = loaded;
+} catch { }
+const { app, BrowserWindow, ipcMain, shell, safeStorage, session, dialog } = electronApi;
 const { spawn, execFile, spawnSync } = require('child_process');
 const crypto = require('crypto');
+const dns = require('dns');
 const fs = require('fs');
 const http = require('http');
 const https = require('https');
 const net = require('net');
 const os = require('os');
 const path = require('path');
+const tls = require('tls');
 
-const APP_NAME = 'Private Browser Pro';
+const APP_NAME = 'jozmoz';
+
+if (app && typeof app.setAppUserModelId === 'function' && process.platform === 'win32') {
+  try { app.setAppUserModelId('com.jozmoz.privatebrowser'); } catch { }
+}
 
 function resolveDataDir() {
   if (process.env.PORTABLE_EXECUTABLE_DIR) {
@@ -29,6 +40,9 @@ function resolveDataDir() {
 let DATA_DIR = resolveDataDir();
 let PROFILES_FILE = path.join(DATA_DIR, 'profiles.json');
 let PROXIES_FILE = path.join(DATA_DIR, 'proxies.json');
+let VAULT_FILE = path.join(DATA_DIR, 'vault.json');
+let AUDIT_FILE = path.join(DATA_DIR, 'audit.json');
+let API_CONFIG_FILE = path.join(DATA_DIR, 'api-config.json');
 let SESSIONS_DIR = path.join(DATA_DIR, '.sessions');
 let LEGACY_PROFILES_DIR = path.join(DATA_DIR, 'profiles');
 let PROFILES_STORAGE_DIR = path.join(DATA_DIR, 'profiles_storage');
@@ -41,6 +55,9 @@ function refreshPaths() {
   DATA_DIR = resolveDataDir();
   PROFILES_FILE = path.join(DATA_DIR, 'profiles.json');
   PROXIES_FILE = path.join(DATA_DIR, 'proxies.json');
+  VAULT_FILE = path.join(DATA_DIR, 'vault.json');
+  AUDIT_FILE = path.join(DATA_DIR, 'audit.json');
+  API_CONFIG_FILE = path.join(DATA_DIR, 'api-config.json');
   SESSIONS_DIR = path.join(DATA_DIR, '.sessions');
   LEGACY_PROFILES_DIR = path.join(DATA_DIR, 'profiles');
   PROFILES_STORAGE_DIR = path.join(DATA_DIR, 'profiles_storage');
@@ -88,13 +105,397 @@ function ensureSeedProfiles() {
 }
 
 const UGC_RELEASE_API = 'https://api.github.com/repos/ungoogled-software/ungoogled-chromium-windows/releases/latest';
-const UA_CHROME_VERSION = '151.0.0.0';
-const UA_FULL_VERSION = '151.0.7922.173';
-const UA_BRANDS = [
-  { brand: 'Chromium', version: '151' },
-  { brand: 'Not?A_Brand', version: '24' },
-  { brand: 'Google Chrome', version: '151' }
-];
+const DEFAULT_CHROME_FULL_VERSION = '136.0.7103.93';
+const DEFAULT_CHROME_MAJOR = '136';
+const JOZMOZ_APP_USER_MODEL_ID = 'com.jozmoz.privatebrowser.engine';
+const CLOUD_VPN_ISP_RE = /\b(amazon|aws|ec2|digitalocean|linode|akamai|vultr|hetzner|ovh|google cloud|gcp|microsoft|azure|oracle|contabo|scaleway|upcloud|m247|datacamp|cdn77|cogent|leaseweb|choopa|constant|cloudflare|quadranet|ionos|kamatera|frantech|buyvm|tzulo|g-core|selectel|aeza|hostinger)\b/i;
+
+const _binaryVersionCache = new Map();
+
+function resolveJozmozIconPath() {
+  const isAsar = __dirname.includes('.asar');
+  const resCandidates = process.resourcesPath ? [
+    path.join(process.resourcesPath, 'jozmoz.ico'),
+    path.join(process.resourcesPath, 'assets', 'icon.ico'),
+    path.join(process.resourcesPath, 'build', 'icon.ico')
+  ] : [];
+  const localCandidates = [
+    path.join(__dirname, 'jozmoz.ico'),
+    path.join(__dirname, 'assets', 'icon.ico'),
+    path.join(__dirname, 'build', 'icon.ico')
+  ];
+  const candidates = isAsar ? [...resCandidates, ...localCandidates] : [...localCandidates, ...resCandidates];
+  for (const c of candidates) {
+    try {
+      if (c && fs.existsSync(c)) return c;
+    } catch { }
+  }
+  return null;
+}
+
+function isBraveBinaryPath(exePath) {
+  if (!exePath || typeof exePath !== 'string') return false;
+  const base = path.basename(exePath).toLowerCase();
+  return base === 'brave.exe' || exePath.toLowerCase().includes('bravesoftware');
+}
+
+function getBraveBinaryCandidates() {
+  if (process.platform !== 'win32') return [];
+  const candidates = [];
+  const pf = process.env.ProgramFiles || process.env.PROGRAMFILES || 'C:\\Program Files';
+  const pf86 = process.env['ProgramFiles(x86)'] || process.env['PROGRAMFILES(X86)'] || 'C:\\Program Files (x86)';
+  const localApp = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+  const roots = [pf, pf86, localApp].filter(Boolean);
+  for (const root of roots) {
+    candidates.push(path.join(root, 'BraveSoftware', 'Brave-Browser', 'Application', 'brave.exe'));
+  }
+  return candidates;
+}
+
+function applyIconToChromiumExe(exePath) {
+  if (process.platform !== 'win32' || !exePath || !fs.existsSync(exePath)) return false;
+  // NEVER patch or modify brave.exe in place (invalidates Brave's code signature).
+  if (isBraveBinaryPath(exePath)) return false;
+  try {
+    if (path.resolve(exePath).toLowerCase() !== path.resolve(CHROMIUM_EXE).toLowerCase()) return false;
+  } catch {
+    return false;
+  }
+  const iconPath = resolveJozmozIconPath();
+  if (!iconPath) return false;
+  const stampFile = path.join(path.dirname(exePath), '.jozmoz-icon-stamped');
+  try {
+    const exeStat = fs.statSync(exePath);
+    const icoStat = fs.statSync(iconPath);
+    const stampKey = `${exeStat.size}:${icoStat.mtimeMs}:${icoStat.size}`;
+    if (fs.existsSync(stampFile)) {
+      const existing = fs.readFileSync(stampFile, 'utf8').trim();
+      if (existing === stampKey) return true;
+    }
+    const rceditCandidates = [
+      path.join(__dirname, 'node_modules', 'electron-winstaller', 'vendor', 'rcedit.exe'),
+      path.join(__dirname, 'node_modules', 'rcedit', 'bin', 'rcedit-x64.exe'),
+      process.resourcesPath ? path.join(process.resourcesPath, 'rcedit.exe') : null
+    ];
+    const rceditExe = rceditCandidates.find((p) => {
+      try { return !!(p && fs.existsSync(p)); } catch { return false; }
+    });
+    if (!rceditExe) return false;
+    const res = spawnSync(rceditExe, [exePath, '--set-icon', iconPath], {
+      windowsHide: true,
+      timeout: 15000
+    });
+    if (res && res.status === 0) {
+      const updatedStat = fs.statSync(exePath);
+      fs.writeFileSync(stampFile, `${updatedStat.size}:${icoStat.mtimeMs}:${icoStat.size}`, 'utf8');
+      return true;
+    }
+  } catch { }
+  return false;
+}
+
+function ensureJozmozTaskbarShortcut(exePath, iconPath) {
+  if (process.platform !== 'win32' || !shell || typeof shell.writeShortcutLink !== 'function') return;
+  if (!exePath || !fs.existsSync(exePath)) return;
+  try {
+    const appData = (app && typeof app.getPath === 'function')
+      ? app.getPath('appData')
+      : (process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'));
+    const programsDir = path.join(appData, 'Microsoft', 'Windows', 'Start Menu', 'Programs');
+    fs.mkdirSync(programsDir, { recursive: true });
+    const lnkPath = path.join(programsDir, 'jozmoz.lnk');
+    const op = fs.existsSync(lnkPath) ? 'update' : 'create';
+    shell.writeShortcutLink(lnkPath, op, {
+      target: exePath,
+      icon: iconPath || exePath,
+      iconIndex: 0,
+      appUserModelId: JOZMOZ_APP_USER_MODEL_ID,
+      description: 'jozmoz Private Browser Engine'
+    });
+  } catch { }
+}
+
+function applyWindowIconForPid(pid, iconPath) {
+  if (process.platform !== 'win32' || !pid || !iconPath || !fs.existsSync(iconPath)) return;
+  try {
+    const psScript = `
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public class JozmozWinIcon {
+  public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr LoadImage(IntPtr hInst, string lpszName, uint uType, int cx, int cy, uint fuLoad);
+  [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+}
+"@
+$targetPid = [uint32]$env:JOZMOZ_PID
+$ico = $env:JOZMOZ_ICO
+$hSmall = [JozmozWinIcon]::LoadImage([IntPtr]::Zero, $ico, 1, 16, 16, 0x0010)
+$hBig = [JozmozWinIcon]::LoadImage([IntPtr]::Zero, $ico, 1, 32, 32, 0x0010)
+$cb = [JozmozWinIcon+EnumWindowsProc]{
+  param($hWnd, $lParam)
+  [uint32]$wpid = 0
+  [void][JozmozWinIcon]::GetWindowThreadProcessId($hWnd, [ref]$wpid)
+  if ($wpid -eq $targetPid -and [JozmozWinIcon]::IsWindowVisible($hWnd)) {
+    if ($hSmall -ne [IntPtr]::Zero) { [void][JozmozWinIcon]::SendMessage($hWnd, 0x0080, [IntPtr]0, $hSmall) }
+    if ($hBig -ne [IntPtr]::Zero) { [void][JozmozWinIcon]::SendMessage($hWnd, 0x0080, [IntPtr]1, $hBig) }
+  }
+  return $true
+}
+[void][JozmozWinIcon]::EnumWindows($cb, [IntPtr]::Zero)
+`;
+    const runApply = () => {
+      try {
+        const childPs = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript], {
+          stdio: 'ignore',
+          windowsHide: true,
+          env: Object.assign({}, process.env, {
+            JOZMOZ_PID: String(pid),
+            JOZMOZ_ICO: iconPath
+          })
+        });
+        childPs.on('error', () => { });
+      } catch { }
+    };
+    const t1 = setTimeout(runApply, 1000);
+    if (typeof t1.unref === 'function') t1.unref();
+    const t2 = setTimeout(runApply, 2500);
+    if (typeof t2.unref === 'function') t2.unref();
+  } catch { }
+}
+
+function compareDottedVersionsDesc(a, b) {
+  const pa = a.split('.').map(Number);
+  const pb = b.split('.').map(Number);
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i++) {
+    const da = pa[i] || 0;
+    const db = pb[i] || 0;
+    if (db !== da) return db - da;
+  }
+  return 0;
+}
+
+function detectVersionFromDirectory(binPath) {
+  try {
+    const dir = path.dirname(binPath);
+    if (!fs.existsSync(dir)) return null;
+    const entries = fs.readdirSync(dir);
+    const vers = entries.filter((name) => /^\d+\.\d+\.\d+\.\d+$/.test(name));
+    if (vers.length > 0) {
+      vers.sort(compareDottedVersionsDesc);
+      return vers[0];
+    }
+  } catch { }
+  return null;
+}
+
+function detectBinaryVersion(binPath, kind) {
+  if (!binPath) return DEFAULT_CHROME_FULL_VERSION;
+  const cached = _binaryVersionCache.get(binPath);
+  if (cached) return cached;
+
+  let version = detectVersionFromDirectory(binPath);
+
+  if (!version && kind === 'chromium') {
+    try {
+      if (fs.existsSync(CHROMIUM_VERSION_FILE)) {
+        const raw = fs.readFileSync(CHROMIUM_VERSION_FILE, 'utf8').trim();
+        const m = raw.match(/\d+\.\d+\.\d+\.\d+/);
+        if (m) version = m[0];
+      }
+    } catch { }
+  }
+
+  if (!version && process.platform === 'win32') {
+    try {
+      const escaped = binPath.replace(/'/g, "''");
+      const res = spawnSync('powershell.exe', [
+        '-NoProfile', '-NonInteractive', '-Command',
+        `(Get-Item -LiteralPath '${escaped}').VersionInfo.ProductVersion`
+      ], { encoding: 'utf8', timeout: 2500, windowsHide: true });
+      if (res && res.status === 0 && res.stdout) {
+        const m = res.stdout.trim().match(/\d+\.\d+\.\d+\.\d+/);
+        if (m) version = m[0];
+      }
+    } catch { }
+  }
+
+  const finalVersion = version || DEFAULT_CHROME_FULL_VERSION;
+  _binaryVersionCache.set(binPath, finalVersion);
+  return finalVersion;
+}
+
+function detectBrowserBinaryInfo(binPath) {
+  if (!binPath || !fs.existsSync(binPath)) return null;
+  const isBrave = isBraveBinaryPath(binPath);
+  const rawVersion = detectBinaryVersion(binPath, 'chromium');
+  const majorMatch = rawVersion.match(/^(\d+)/);
+  const majorVersion = majorMatch ? majorMatch[1] : DEFAULT_CHROME_MAJOR;
+  const fullVersion = (isBrave && /^\d+\.[1-9]\d*\./.test(rawVersion))
+    ? `${majorVersion}.0.0.0`
+    : rawVersion;
+
+  return {
+    path: binPath,
+    kind: 'chromium',
+    name: 'jozmoz',
+    fullVersion,
+    majorVersion,
+    isBrave,
+    isDownloadedChromium: !isBrave
+  };
+}
+
+function discoverBrowsers() {
+  const results = [];
+  const seen = new Set();
+  const addCandidate = (candidatePath) => {
+    try {
+      if (!candidatePath || !fs.existsSync(candidatePath)) return;
+      const resolved = path.resolve(candidatePath);
+      const key = resolved.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      const info = detectBrowserBinaryInfo(resolved);
+      if (info) results.push(info);
+    } catch { }
+  };
+
+  for (const bravePath of getBraveBinaryCandidates()) {
+    addCandidate(bravePath);
+  }
+  addCandidate(CHROMIUM_EXE);
+  return results;
+}
+
+function getActiveEngineVersion() {
+  const browsers = discoverBrowsers();
+  const preferred = browsers[0];
+  if (preferred) {
+    return {
+      major: preferred.majorVersion,
+      full: preferred.fullVersion,
+      kind: 'chromium',
+      name: 'jozmoz',
+      path: preferred.path,
+      isBrave: !!preferred.isBrave
+    };
+  }
+  return {
+    major: DEFAULT_CHROME_MAJOR,
+    full: DEFAULT_CHROME_FULL_VERSION,
+    kind: 'chromium',
+    name: 'jozmoz',
+    path: null,
+    isBrave: false
+  };
+}
+
+function buildChromeBrands(majorStr, fullStr) {
+  const major = String(majorStr || DEFAULT_CHROME_MAJOR).replace(/[^\d]/g, '') || DEFAULT_CHROME_MAJOR;
+  const full = /^\d+\.\d+\.\d+\.\d+$/.test(String(fullStr || '')) ? String(fullStr) : `${major}.0.0.0`;
+  const mNum = parseInt(major, 10) || 136;
+  const greaseChars = [' ', '(', ':', '-', '.', '/', ')', ';', '=', '?', '_'];
+  const greaseVers = ['8', '99', '24'];
+  const greaseBrand = `Not${greaseChars[mNum % greaseChars.length]}A${greaseChars[(mNum + 1) % greaseChars.length]}Brand`;
+  const greaseMajor = greaseVers[mNum % greaseVers.length];
+  const brands = [
+    { brand: greaseBrand, version: greaseMajor },
+    { brand: 'Chromium', version: major },
+    { brand: 'Google Chrome', version: major }
+  ];
+  const fullVersionList = [
+    { brand: greaseBrand, version: `${greaseMajor}.0.0.0` },
+    { brand: 'Chromium', version: full },
+    { brand: 'Google Chrome', version: full }
+  ];
+  const brandsHeader = brands.map((b) => `"${b.brand}";v="${b.version}"`).join(', ');
+  const fullVersionListHeader = fullVersionList.map((b) => `"${b.brand}";v="${b.version}"`).join(', ');
+  return { brands, fullVersionList, brandsHeader, fullVersionListHeader };
+}
+
+function isLikelyLinuxExitIsp(isp) {
+  return CLOUD_VPN_ISP_RE.test(String(isp || ''));
+}
+
+function adaptGpuForOs(gpuObj, osName) {
+  const rawName = String((gpuObj && (gpuObj.webglGpuName || gpuObj.name)) || 'NVIDIA GeForce RTX 4070');
+  const rawVendor = String((gpuObj && (gpuObj.webglVendor || gpuObj.vendor)) || 'Google Inc. (NVIDIA)');
+  const rawRenderer = String((gpuObj && (gpuObj.webglRenderer || gpuObj.renderer)) || 'ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Direct3D11 vs_5_0 ps_5_0, D3D11)');
+
+  if (osName === 'mac') {
+    if (rawVendor.includes('Apple')) {
+      return { webglVendor: rawVendor, webglRenderer: rawRenderer, webglGpuName: rawName };
+    }
+    return {
+      webglVendor: 'Apple Inc.',
+      webglRenderer: 'ANGLE (Apple, Apple M3 Pro, OpenGL 4.1)',
+      webglGpuName: 'Apple M3 Pro'
+    };
+  }
+
+  if (osName === 'linux') {
+    let baseName = rawName;
+    let baseVendor = rawVendor;
+    if (baseVendor.includes('Apple') || baseName.toLowerCase().includes('apple')) {
+      baseName = 'NVIDIA GeForce RTX 3060';
+      baseVendor = 'Google Inc. (NVIDIA)';
+    }
+    if (!/Direct3D11|D3D11/i.test(rawRenderer) && /OpenGL/i.test(rawRenderer) && !rawVendor.includes('Apple')) {
+      return { webglVendor: baseVendor, webglRenderer: rawRenderer, webglGpuName: baseName };
+    }
+    const lowerAll = `${baseVendor} ${baseName} ${rawRenderer}`.toLowerCase();
+    if (lowerAll.includes('intel')) {
+      return {
+        webglVendor: 'Google Inc. (Intel)',
+        webglRenderer: `ANGLE (Intel, Mesa ${baseName} (ADL GT2), OpenGL 4.6)`,
+        webglGpuName: baseName
+      };
+    }
+    if (lowerAll.includes('amd') || lowerAll.includes('radeon')) {
+      return {
+        webglVendor: 'Google Inc. (AMD)',
+        webglRenderer: `ANGLE (AMD, ${baseName} (radeonsi, navi32, LLVM 17.0.6, DRM 3.57, 6.8.0-45-generic), OpenGL 4.6)`,
+        webglGpuName: baseName
+      };
+    }
+    return {
+      webglVendor: 'Google Inc. (NVIDIA)',
+      webglRenderer: `ANGLE (NVIDIA, ${baseName}/PCIe/SSE2, OpenGL 4.6.0 NVIDIA 550.90.07)`,
+      webglGpuName: baseName
+    };
+  }
+
+  // Windows (10 / 11): ensure no Apple/Linux OpenGL string leaks
+  if (rawVendor.includes('Apple') || /OpenGL\s+4\.|Mesa|radeonsi|PCIe\/SSE2/i.test(rawRenderer)) {
+    const matched = GPU_PRESETS.find((g) => g.vendor !== 'Apple Inc.' && (g.name === rawName || rawName.toLowerCase().includes(g.id.replace('-', ' ')))) ||
+      GPU_PRESETS.find((g) => g.id === 'nvidia-rtx4070') ||
+      GPU_PRESETS[0];
+    return {
+      webglVendor: matched.vendor,
+      webglRenderer: matched.renderer,
+      webglGpuName: matched.name
+    };
+  }
+  return { webglVendor: rawVendor, webglRenderer: rawRenderer, webglGpuName: rawName };
+}
+
+function buildHarmonizedUserAgent(osName, engineInfo) {
+  const info = engineInfo || getActiveEngineVersion();
+  const major = info.major || DEFAULT_CHROME_MAJOR;
+  const suffix = info.kind === 'edge' ? ` Edg/${major}.0.0.0` : '';
+  if (osName === 'mac') {
+    return `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 Safari/537.36${suffix}`;
+  }
+  if (osName === 'linux') {
+    return `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 Safari/537.36${suffix}`;
+  }
+  return `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 Safari/537.36${suffix}`;
+}
 
 /* ==================== Anti-Detect Presets & Fingerprint Engine ==================== */
 
@@ -265,28 +666,26 @@ function getTimezoneName(tz, date = new Date()) {
 
 function generateSmartFingerprint(custom = {}) {
   const osList = ['windows', 'windows10', 'windows', 'mac', 'linux'];
-  const os = custom.os || osList[Math.floor(Math.random() * osList.length)];
+  const osName = custom.os || osList[Math.floor(Math.random() * osList.length)];
+  const engineInfo = getActiveEngineVersion();
 
   let platform = 'Win32';
-  let userAgent = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${UA_CHROME_VERSION} Safari/537.36`;
-
   const appleGpus = GPU_PRESETS.filter(g => g.vendor === 'Apple Inc.');
   const pcGpus = GPU_PRESETS.filter(g => g.vendor !== 'Apple Inc.');
   let gpu = pcGpus[0];
 
-  if (os === 'mac') {
+  if (osName === 'mac') {
     platform = 'MacIntel';
-    userAgent = `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${UA_CHROME_VERSION} Safari/537.36`;
     gpu = appleGpus[Math.floor(Math.random() * appleGpus.length)];
-  } else if (os === 'linux') {
+  } else if (osName === 'linux') {
     platform = 'Linux x86_64';
-    userAgent = `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${UA_CHROME_VERSION} Safari/537.36`;
     const linuxFriendly = GPU_PRESETS.filter(g => g.id === 'intel-iris-xe' || g.id === 'amd-rx7800' || g.id === 'nvidia-rtx3060');
     gpu = linuxFriendly[Math.floor(Math.random() * linuxFriendly.length)] || pcGpus[0];
   } else {
     gpu = pcGpus[Math.floor(Math.random() * pcGpus.length)];
   }
 
+  const userAgent = buildHarmonizedUserAgent(osName, engineInfo);
   const res = RESOLUTIONS[Math.floor(Math.random() * RESOLUTIONS.length)];
   const coresList = [4, 6, 8, 12, 16];
   const memList = [4, 8, 16, 32];
@@ -297,23 +696,29 @@ function generateSmartFingerprint(custom = {}) {
   const tz = custom.timezone || 'America/New_York';
   const tzOffset = getTimezoneOffsetFor(tz);
   const lang = custom.language || 'en-US';
+  const adaptedGpu = adaptGpuForOs({
+    vendor: custom.webglVendor || gpu.vendor,
+    renderer: custom.webglRenderer || gpu.renderer,
+    name: custom.webglGpuName || gpu.name
+  }, osName);
 
   return {
-    os,
+    os: osName,
     platform: custom.platform || platform,
     userAgent: custom.userAgent || userAgent,
     hardwareConcurrency: custom.hardwareConcurrency || cores,
     deviceMemory: custom.deviceMemory || mem,
     screenWidth: custom.screenWidth || res.width,
     screenHeight: custom.screenHeight || res.height,
-    webglVendor: custom.webglVendor || gpu.vendor,
-    webglRenderer: custom.webglRenderer || gpu.renderer,
-    webglGpuName: custom.webglGpuName || gpu.name,
+    webglVendor: adaptedGpu.webglVendor,
+    webglRenderer: adaptedGpu.webglRenderer,
+    webglGpuName: adaptedGpu.webglGpuName,
     canvasNoise: custom.canvasNoise !== false,
     audioNoise: custom.audioNoise !== false,
     webglNoise: custom.webglNoise !== false,
     captchaSafe: custom.captchaSafe !== false,
     webrtcPolicy: custom.webrtcPolicy || 'disable_non_proxied_udp',
+    dnsProtection: custom.dnsProtection !== false,
     timezone: tz,
     timezoneOffset: tzOffset,
     language: lang,
@@ -321,27 +726,51 @@ function generateSmartFingerprint(custom = {}) {
   };
 }
 
+function normalizeUserAgentToEngine(rawUa, osName, engineInfo) {
+  const info = engineInfo || getActiveEngineVersion();
+  const targetMajor = info.major || DEFAULT_CHROME_MAJOR;
+  const cleaned = String(rawUa || '').replace(/[\x00-\x1f\x7f\r\n]/g, '').slice(0, 300);
+  if (!cleaned) return buildHarmonizedUserAgent(osName, info);
+  const m = cleaned.match(/Chrome\/(\d+)\./);
+  const osMismatch =
+    (osName === 'linux' && !/X11;\s*Linux/i.test(cleaned)) ||
+    (osName === 'mac' && !/Macintosh/i.test(cleaned)) ||
+    ((osName === 'windows' || osName === 'windows10') && !/Windows NT/i.test(cleaned));
+  if (!m || m[1] !== String(targetMajor) || osMismatch) {
+    return buildHarmonizedUserAgent(osName, info);
+  }
+  return cleaned;
+}
+
 function cleanFingerprint(raw) {
   if (!raw || typeof raw !== 'object') return generateSmartFingerprint();
   const def = generateSmartFingerprint(raw);
+  const osName = ['windows', 'windows10', 'mac', 'linux'].includes(raw.os) ? raw.os : def.os;
   const rawTz = String(raw.timezone || def.timezone).replace(/[^a-zA-Z0-9/_+\-]/g, '').slice(0, 50);
   const tzOffset = getTimezoneOffsetFor(rawTz);
+  const engineInfo = getActiveEngineVersion();
+  const adaptedGpu = adaptGpuForOs({
+    vendor: String(raw.webglVendor || def.webglVendor).replace(/[\x00-\x1f\x7f\r\n]/g, '').slice(0, 100),
+    renderer: String(raw.webglRenderer || def.webglRenderer).replace(/[\x00-\x1f\x7f\r\n]/g, '').slice(0, 150),
+    name: String(raw.webglGpuName || def.webglGpuName).replace(/[\x00-\x1f\x7f\r\n]/g, '').slice(0, 60)
+  }, osName);
   return {
-    os: ['windows', 'windows10', 'mac', 'linux'].includes(raw.os) ? raw.os : def.os,
+    os: osName,
     platform: String(raw.platform || def.platform).replace(/[\x00-\x1f\x7f\r\n]/g, '').slice(0, 30),
-    userAgent: String(raw.userAgent || def.userAgent).replace(/[\x00-\x1f\x7f\r\n]/g, '').slice(0, 300),
+    userAgent: normalizeUserAgentToEngine(raw.userAgent || def.userAgent, osName, engineInfo),
     hardwareConcurrency: (Number(raw.hardwareConcurrency) > 0) ? Math.min(128, Math.max(1, Number(raw.hardwareConcurrency))) : def.hardwareConcurrency,
     deviceMemory: (Number(raw.deviceMemory) > 0) ? Math.min(256, Math.max(1, Number(raw.deviceMemory))) : def.deviceMemory,
-    screenWidth: parseInt(raw.screenWidth, 10) || def.screenWidth,
-    screenHeight: parseInt(raw.screenHeight, 10) || def.screenHeight,
-    webglVendor: String(raw.webglVendor || def.webglVendor).replace(/[\x00-\x1f\x7f\r\n]/g, '').slice(0, 100),
-    webglRenderer: String(raw.webglRenderer || def.webglRenderer).replace(/[\x00-\x1f\x7f\r\n]/g, '').slice(0, 150),
-    webglGpuName: String(raw.webglGpuName || def.webglGpuName).replace(/[\x00-\x1f\x7f\r\n]/g, '').slice(0, 60),
+    screenWidth: Math.min(7680, Math.max(320, parseInt(raw.screenWidth, 10) || def.screenWidth)),
+    screenHeight: Math.min(4320, Math.max(240, parseInt(raw.screenHeight, 10) || def.screenHeight)),
+    webglVendor: adaptedGpu.webglVendor,
+    webglRenderer: adaptedGpu.webglRenderer,
+    webglGpuName: adaptedGpu.webglGpuName,
     canvasNoise: raw.canvasNoise !== false,
     audioNoise: raw.audioNoise !== false,
     webglNoise: raw.webglNoise !== false,
     captchaSafe: raw.captchaSafe !== false,
     webrtcPolicy: ['disable', 'disable_non_proxied_udp', 'default'].includes(raw.webrtcPolicy) ? raw.webrtcPolicy : 'disable_non_proxied_udp',
+    dnsProtection: raw.dnsProtection !== false,
     timezone: rawTz,
     timezoneOffset: tzOffset,
     language: String(raw.language || def.language).replace(/[^a-zA-Z0-9\-_,]/g, '').slice(0, 20),
@@ -349,10 +778,10 @@ function cleanFingerprint(raw) {
   };
 }
 
-function buildStealthScript(fp) {
-  const resolvedTz = (fp.timezone && fp.timezone !== 'system') ? fp.timezone : 'Europe/Istanbul';
+function buildStealthScript(fp, engineInfoOverride) {
+  const engineInfo = engineInfoOverride || getActiveEngineVersion();
+  const resolvedTz = (fp.timezone && fp.timezone !== 'system') ? fp.timezone : 'America/New_York';
   const tzOffset = (typeof fp.timezoneOffset === 'number') ? fp.timezoneOffset : getTimezoneOffsetFor(resolvedTz);
-  const tzName = getTimezoneName(resolvedTz);
 
   let languages = ['en-US', 'en'];
   if (fp.language) {
@@ -364,684 +793,573 @@ function buildStealthScript(fp) {
     else if (fp.language.startsWith('ar')) languages = ['ar-AE', 'ar', 'en-US', 'en'];
   }
 
-  let chromeMajor = '151';
-  let chromeFull = '151.0.7922.173';
+  let chromeMajor = engineInfo.major || DEFAULT_CHROME_MAJOR;
+  let chromeFull = engineInfo.full || DEFAULT_CHROME_FULL_VERSION;
   const uaMatch = (fp.userAgent || '').match(/Chrome\/(\d+)(\.[\d.]+)/);
-  if (uaMatch) {
-    chromeMajor = uaMatch[1];
+  if (uaMatch && uaMatch[1] === chromeMajor && uaMatch[2] !== '.0.0.0') {
     chromeFull = uaMatch[1] + uaMatch[2];
   }
 
   const isMac = fp.os === 'mac' || fp.platform === 'MacIntel';
   const isLinux = fp.os === 'linux' || fp.platform === 'Linux x86_64';
   const isWin10 = fp.os === 'windows10';
+  const isCrossPlatform = isMac || isLinux;
   const osPlatform = isMac ? 'macOS' : (isLinux ? 'Linux' : 'Windows');
   const osVersion = isMac ? '14.5.0' : (isLinux ? '6.8.0' : (isWin10 ? '10.0.0' : '15.0.0'));
   const isArm = isMac && (fp.webglVendor && fp.webglVendor.includes('Apple'));
   const architecture = isArm ? 'arm' : 'x86';
+  const brandData = buildChromeBrands(chromeMajor, chromeFull);
+  const adaptedGpu = adaptGpuForOs(fp, fp.os || (isMac ? 'mac' : (isLinux ? 'linux' : (isWin10 ? 'windows10' : 'windows'))));
 
   const jsonConfig = JSON.stringify({
-    chromeMajor: chromeMajor,
-    chromeFull: chromeFull,
-    hardwareConcurrency: fp.hardwareConcurrency || 8,
-    deviceMemory: fp.deviceMemory || 8,
+    chromeMajor,
+    chromeFull,
+    brands: brandData.brands,
+    fullVersionList: brandData.fullVersionList,
+    hardwareConcurrency: Number(fp.hardwareConcurrency) || 8,
+    deviceMemory: Number(fp.deviceMemory) || 8,
     os: fp.os || (isMac ? 'mac' : (isLinux ? 'linux' : (isWin10 ? 'windows10' : 'windows'))),
-    osPlatform: osPlatform,
-    osVersion: osVersion,
-    architecture: architecture,
+    osPlatform,
+    osVersion,
+    architecture,
+    isCrossPlatform,
+    isWin10,
     platform: fp.platform || (isMac ? 'MacIntel' : (isLinux ? 'Linux x86_64' : 'Win32')),
-    userAgent: fp.userAgent || '',
-    languages: languages,
-    screenWidth: fp.screenWidth || 1920,
-    screenHeight: fp.screenHeight || 1080,
+    userAgent: fp.userAgent || buildHarmonizedUserAgent(fp.os, engineInfo),
+    languages,
+    screenWidth: Number(fp.screenWidth) || 1920,
+    screenHeight: Number(fp.screenHeight) || 1080,
     canvasNoise: fp.canvasNoise !== false,
     audioNoise: fp.audioNoise !== false,
     webglNoise: fp.webglNoise !== false,
     captchaSafe: fp.captchaSafe !== false,
-    webglVendor: fp.webglVendor || 'Google Inc. (NVIDIA)',
-    webglRenderer: fp.webglRenderer || 'ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Direct3D11 vs_5_0 ps_5_0, D3D11)',
-    webrtcPolicy: fp.webrtcPolicy || 'disable_non_proxied_udp',
-    timezone: resolvedTz,
+    webglVendor: adaptedGpu.webglVendor,
+    webglRenderer: adaptedGpu.webglRenderer,
+    timezone: (fp.timezone && fp.timezone !== 'system') ? fp.timezone : 'system',
+    resolvedTz,
     timezoneOffset: tzOffset,
-    timezoneName: tzName,
-    seed: fp.seed || 12345
+    seed: Number(fp.seed) || 12345
   });
 
-  return `// Privacy Shield Core - Verified Anti-Detect Engine
+  return `// System Core Helper
 (function() {
+  'use strict';
   const cfg = ${jsonConfig};
+  const patchedRealms = new WeakSet();
+  const sharedHookedFns = new WeakMap();
 
-  // 1. Native Function Masking (Pure [native code] with prototype & length fidelity)
-  const nativeToString = Function.prototype.toString;
-  const hookedFns = new WeakMap();
-  function makeNative(fn, name, len = 0) {
-    hookedFns.set(fn, name || fn.name || '');
-    try { delete fn.prototype; } catch(e) {}
-    try {
-      Object.defineProperty(fn, 'name', { value: name, configurable: true });
-      Object.defineProperty(fn, 'length', { value: len, configurable: true });
-    } catch(e) {}
-    return fn;
+  function makeGetter(propName, fn) {
+    const getter = Object.getOwnPropertyDescriptor({
+      get [propName]() {
+        return fn.call(this);
+      }
+    }, propName).get;
+    sharedHookedFns.set(getter, 'get ' + propName);
+    return getter;
   }
 
-  Function.prototype.toString = function() {
-    if (hookedFns.has(this)) {
-      const n = hookedFns.get(this);
-      return 'function ' + n + '() { [native code] }';
+  function makeMethod(methodName, length, fn) {
+    const method = ({
+      [methodName](...args) {
+        return fn.apply(this, args);
+      }
+    })[methodName];
+    try {
+      Object.defineProperty(method, 'length', {
+        value: length,
+        writable: false,
+        enumerable: false,
+        configurable: true
+      });
+    } catch (_) {}
+    sharedHookedFns.set(method, methodName);
+    return method;
+  }
+
+  function defineProtoGetter(proto, prop, computeVal) {
+    if (!proto) return;
+    const origDesc = Object.getOwnPropertyDescriptor(proto, prop);
+    if (!origDesc || typeof origDesc.get !== 'function') return;
+    const origGet = origDesc.get;
+    Object.defineProperty(proto, prop, {
+      get: makeGetter(prop, function() {
+        const realVal = origGet.call(this);
+        return computeVal.call(this, realVal);
+      }),
+      configurable: true,
+      enumerable: origDesc.enumerable !== false
+    });
+  }
+
+  function installStealth(win) {
+    if (!win) return;
+    try {
+      if (patchedRealms.has(win)) return;
+      patchedRealms.add(win);
+    } catch (_) {
+      return;
     }
-    return nativeToString.call(this);
-  };
-  makeNative(Function.prototype.toString, 'toString', 0);
 
-  // 2. Client Hints (navigator.userAgentData) - Exact match for target OS platform, version, arch & Chrome version
-  try {
-    if (navigator.userAgentData || window.NavigatorUAData) {
-      const osPlatform = cfg.osPlatform || 'Windows';
-      const osVersion = cfg.osVersion || '15.0.0';
-      const arch = cfg.architecture || 'x86';
-      const chromeVer = cfg.chromeMajor || '151';
-      const chromeFullVer = cfg.chromeFull || (chromeVer + '.0.0.0');
-      const brands = [
-        { brand: 'Chromium', version: chromeVer },
-        { brand: 'Google Chrome', version: chromeVer },
-        { brand: 'Not?A_Brand', version: '24' }
-      ];
+    // 1. Native Function.prototype.toString Masking
+    try {
+      const FnProto = win.Function && win.Function.prototype;
+      if (FnProto && typeof FnProto.toString === 'function') {
+        const nativeToString = FnProto.toString;
+        FnProto.toString = makeMethod('toString', 0, function() {
+          if (sharedHookedFns.has(this)) {
+            return 'function ' + sharedHookedFns.get(this) + '() { [native code] }';
+          }
+          try {
+            return nativeToString.call(this);
+          } catch (err) {
+            if (err && typeof err.stack === 'string') {
+              err.stack = err.stack.split('\\n').filter((l) => l.indexOf('stealth.js') === -1 && l.indexOf('chrome-extension://') === -1).join('\\n');
+            }
+            throw err;
+          }
+        });
+      }
+    } catch (_) {}
 
-      const uad = {
-        brands: brands,
-        mobile: false,
-        platform: osPlatform,
-        getHighEntropyValues: makeNative(function getHighEntropyValues(hints) {
-          const requested = Array.isArray(hints) ? hints : [];
-          const fullData = {
-            architecture: arch,
-            bitness: '64',
-            brands: brands,
-            formFactors: ['Desktop'],
-            fullVersionList: brands.map(b => ({ brand: b.brand, version: b.brand.includes('Not') ? '24.0.0.0' : chromeFullVer })),
-            mobile: false,
-            model: '',
-            platform: osPlatform,
-            platformVersion: osVersion,
-            uaFullVersion: chromeFullVer,
-            wow64: false
-          };
-          const res = { brands, mobile: false, platform: osPlatform };
-          if (requested.length === 0) {
-            Object.assign(res, fullData);
-          } else {
-            for (const h of requested) {
-              if (h in fullData) res[h] = fullData[h];
+    // 2. Navigator Prototype Hardware, Language & Webdriver Masking
+    try {
+      const navProto = win.Navigator && win.Navigator.prototype;
+      if (navProto) {
+        const frozenLangs = Object.freeze((cfg.languages && cfg.languages.length ? cfg.languages : ['en-US', 'en']).slice());
+        defineProtoGetter(navProto, 'hardwareConcurrency', () => Number(cfg.hardwareConcurrency) || 8);
+        defineProtoGetter(navProto, 'deviceMemory', () => Number(cfg.deviceMemory) || 8);
+        defineProtoGetter(navProto, 'language', () => frozenLangs[0]);
+        defineProtoGetter(navProto, 'languages', () => frozenLangs);
+        defineProtoGetter(navProto, 'webdriver', () => false);
+
+        if (cfg.isCrossPlatform) {
+          defineProtoGetter(navProto, 'platform', () => cfg.platform);
+          if (cfg.userAgent) {
+            defineProtoGetter(navProto, 'userAgent', () => cfg.userAgent);
+            defineProtoGetter(navProto, 'appVersion', () => cfg.userAgent.replace(/^Mozilla\\//, ''));
+          }
+        }
+      }
+    } catch (_) {}
+
+    // 3. Client Hints (NavigatorUAData prototype: Google Chrome brand disguise + OS consistency)
+    try {
+      const UADProto = win.NavigatorUAData && win.NavigatorUAData.prototype;
+      if (UADProto) {
+        if (Array.isArray(cfg.brands) && cfg.brands.length) {
+          defineProtoGetter(UADProto, 'brands', () => cfg.brands.map((b) => Object.assign({}, b)));
+        }
+        defineProtoGetter(UADProto, 'mobile', () => false);
+        if (cfg.isCrossPlatform) {
+          defineProtoGetter(UADProto, 'platform', () => cfg.osPlatform);
+        }
+        const origGetHighEntropy = UADProto.getHighEntropyValues;
+        if (typeof origGetHighEntropy === 'function') {
+          UADProto.getHighEntropyValues = makeMethod('getHighEntropyValues', 1, function(hints) {
+            return origGetHighEntropy.call(this, hints).then((data) => {
+              if (!data || typeof data !== 'object') return data;
+              const out = Object.assign({}, data);
+              if (Array.isArray(cfg.brands) && cfg.brands.length) {
+                out.brands = cfg.brands.map((b) => Object.assign({}, b));
+              }
+              out.mobile = false;
+              if ('platform' in out) out.platform = cfg.osPlatform;
+              if ('platformVersion' in out) out.platformVersion = cfg.osVersion;
+              if ('architecture' in out && (cfg.isCrossPlatform || !out.architecture)) out.architecture = cfg.architecture;
+              if ('bitness' in out && !out.bitness) out.bitness = '64';
+              if ('fullVersionList' in out && Array.isArray(cfg.fullVersionList) && cfg.fullVersionList.length) {
+                out.fullVersionList = cfg.fullVersionList.map((b) => Object.assign({}, b));
+              }
+              if ('wow64' in out) out.wow64 = false;
+              return out;
+            });
+          });
+        }
+        const origToJSON = UADProto.toJSON;
+        if (typeof origToJSON === 'function') {
+          UADProto.toJSON = makeMethod('toJSON', 0, function() {
+            const res = origToJSON.call(this);
+            if (res && typeof res === 'object') {
+              if (Array.isArray(cfg.brands) && cfg.brands.length) {
+                res.brands = cfg.brands.map((b) => Object.assign({}, b));
+              }
+              res.mobile = false;
+              if (cfg.isCrossPlatform) res.platform = cfg.osPlatform;
+            }
+            return res;
+          });
+        }
+      }
+    } catch (_) {}
+
+    // 4. Screen Dimensions (Prototype only, when overriding physical monitor)
+    try {
+      const scrProto = win.Screen && win.Screen.prototype;
+      const scr = win.screen;
+      const sw = Number(cfg.screenWidth) || 1920;
+      const sh = Number(cfg.screenHeight) || 1080;
+      if (scrProto && scr && (scr.width !== sw || scr.height !== sh)) {
+        defineProtoGetter(scrProto, 'width', () => sw);
+        defineProtoGetter(scrProto, 'height', () => sh);
+        defineProtoGetter(scrProto, 'availWidth', () => sw);
+        defineProtoGetter(scrProto, 'availHeight', () => sh - 40);
+        defineProtoGetter(scrProto, 'colorDepth', () => 24);
+        defineProtoGetter(scrProto, 'pixelDepth', () => 24);
+      }
+    } catch (_) {}
+
+    // 5. WebGL & WebGPU Hardware Consistency
+    try {
+      if (cfg.webglVendor || cfg.webglRenderer) {
+        const targetVendor = cfg.webglVendor || 'Google Inc. (NVIDIA)';
+        const targetRenderer = cfg.webglRenderer || 'ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Direct3D11 vs_5_0 ps_5_0, D3D11)';
+
+        const hookWebGL = (proto) => {
+          if (!proto || typeof proto.getParameter !== 'function') return;
+          const origGetParam = proto.getParameter;
+          proto.getParameter = makeMethod('getParameter', 1, function(param) {
+            const real = origGetParam.call(this, param);
+            if (real !== null && real !== undefined) {
+              if (param === 37445) return targetVendor;
+              if (param === 37446) return targetRenderer;
+            }
+            return real;
+          });
+        };
+        if (win.WebGLRenderingContext) hookWebGL(win.WebGLRenderingContext.prototype);
+        if (win.WebGL2RenderingContext) hookWebGL(win.WebGL2RenderingContext.prototype);
+
+        if (win.GPUAdapterInfo && win.GPUAdapterInfo.prototype) {
+          const lowerV = targetVendor.toLowerCase();
+          const gpuVendorName = lowerV.includes('apple') ? 'apple' : (lowerV.includes('amd') ? 'amd' : (lowerV.includes('intel') ? 'intel' : 'nvidia'));
+          defineProtoGetter(win.GPUAdapterInfo.prototype, 'vendor', () => gpuVendorName);
+        }
+      }
+    } catch (_) {}
+
+    // 6. Exact, NaN-Proof, DST-Aware Timezone & Date Emulation
+    try {
+      const OrigDate = win.Date;
+      const OrigDTF = win.Intl && win.Intl.DateTimeFormat;
+      if (OrigDate && OrigDTF && cfg.timezone && cfg.timezone !== 'system') {
+        const targetTz = cfg.timezone;
+        const actualTz = new OrigDTF().resolvedOptions().timeZone;
+        if (actualTz !== targetTz) {
+          const tzPartsFmt = new OrigDTF('en-US', {
+            timeZone: targetTz,
+            hourCycle: 'h23',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit'
+          });
+          const tzNameFmt = new OrigDTF('en-US', { timeZone: targetTz, timeZoneName: 'long' });
+          const offsetCache = new Map();
+
+          function getOffsetMinutes(utcMs) {
+            if (Number.isNaN(utcMs)) return NaN;
+            const bucket = Math.floor(utcMs / 900000);
+            if (offsetCache.has(bucket)) return offsetCache.get(bucket);
+            try {
+              const parts = tzPartsFmt.formatToParts(utcMs);
+              let y = 0, m = 0, d = 0, h = 0, min = 0, s = 0;
+              for (let i = 0; i < parts.length; i++) {
+                const p = parts[i];
+                if (p.type === 'year') y = parseInt(p.value, 10);
+                else if (p.type === 'month') m = parseInt(p.value, 10);
+                else if (p.type === 'day') d = parseInt(p.value, 10);
+                else if (p.type === 'hour') h = parseInt(p.value, 10) % 24;
+                else if (p.type === 'minute') min = parseInt(p.value, 10);
+                else if (p.type === 'second') s = parseInt(p.value, 10);
+              }
+              const wallAsUtc = OrigDate.UTC(y, m - 1, d, h, min, s);
+              const utcSecMs = Math.floor(utcMs / 1000) * 1000;
+              const offMin = Math.round((utcSecMs - wallAsUtc) / 60000);
+              if (offsetCache.size > 64) offsetCache.clear();
+              offsetCache.set(bucket, offMin);
+              return offMin;
+            } catch (_) {
+              return typeof cfg.timezoneOffset === 'number' ? cfg.timezoneOffset : 0;
             }
           }
-          return Promise.resolve(res);
-        }, 'getHighEntropyValues', 1),
-        toJSON: makeNative(function toJSON() {
-          return { brands, mobile: false, platform: osPlatform };
-        }, 'toJSON', 0)
-      };
 
-      try { delete navigator.userAgentData; } catch(e) {}
-      Object.defineProperty(Navigator.prototype, 'userAgentData', {
-        get: makeNative(function userAgentData() {
-          if (!this || (!(this instanceof Navigator) && this !== window.navigator)) return undefined;
-          return uad;
-        }, 'get userAgentData', 0),
-        configurable: true,
-        enumerable: true
-      });
-      try {
-        Object.defineProperty(navigator, 'userAgentData', {
-          get: makeNative(function userAgentData() { return uad; }, 'get userAgentData', 0),
-          configurable: true,
-          enumerable: true
-        });
-      } catch(e) {}
-    }
-  } catch(e) {}
+          const origGetTime = OrigDate.prototype.getTime;
+          const origSetTime = OrigDate.prototype.setTime;
+          const origToLocaleString = OrigDate.prototype.toLocaleString;
+          const origToLocaleDateString = OrigDate.prototype.toLocaleDateString;
+          const origToLocaleTimeString = OrigDate.prototype.toLocaleTimeString;
+          const origResolvedOptions = OrigDTF.prototype.resolvedOptions;
 
-  // 3. Hardware & Screen Fingerprint (Safe Prototype Descriptors)
-  try {
-    const cores = Number(cfg.hardwareConcurrency) || 8;
-    const mem = Number(cfg.deviceMemory) || 8;
-    const targetPlatform = cfg.platform || 'Win32';
-    const targetNav = (typeof Navigator !== 'undefined' && Navigator.prototype) ? Navigator.prototype : navigator;
-
-    try { delete navigator.hardwareConcurrency; } catch(e) {}
-    try { delete navigator.deviceMemory; } catch(e) {}
-    try { delete navigator.platform; } catch(e) {}
-    try { delete navigator.doNotTrack; } catch(e) {}
-
-    Object.defineProperty(targetNav, 'hardwareConcurrency', {
-      get: makeNative(function hardwareConcurrency() { return cores; }, 'get hardwareConcurrency', 0),
-      configurable: true,
-      enumerable: true
-    });
-
-    Object.defineProperty(targetNav, 'deviceMemory', {
-      get: makeNative(function deviceMemory() { return mem; }, 'get deviceMemory', 0),
-      configurable: true,
-      enumerable: true
-    });
-
-    Object.defineProperty(targetNav, 'platform', {
-      get: makeNative(function platform() { return targetPlatform; }, 'get platform', 0),
-      configurable: true,
-      enumerable: true
-    });
-
-    if (cfg.userAgent && cfg.userAgent !== navigator.userAgent) {
-      Object.defineProperty(targetNav, 'userAgent', {
-        get: makeNative(function userAgent() { return cfg.userAgent; }, 'get userAgent', 0),
-        configurable: true,
-        enumerable: true
-      });
-      Object.defineProperty(targetNav, 'appVersion', {
-        get: makeNative(function appVersion() { return cfg.userAgent.replace(/^Mozilla\\//, ''); }, 'get appVersion', 0),
-        configurable: true,
-        enumerable: true
-      });
-    }
-
-    if (cfg.osPlatform === 'macOS') {
-      Object.defineProperty(targetNav, 'oscpu', {
-        get: makeNative(function oscpu() { return 'Intel Mac OS X 10.15'; }, 'get oscpu', 0),
-        configurable: true,
-        enumerable: true
-      });
-    } else if (cfg.osPlatform === 'Linux') {
-      Object.defineProperty(targetNav, 'oscpu', {
-        get: makeNative(function oscpu() { return 'Linux x86_64'; }, 'get oscpu', 0),
-        configurable: true,
-        enumerable: true
-      });
-    } else {
-      Object.defineProperty(targetNav, 'oscpu', {
-        get: makeNative(function oscpu() { return 'Windows NT 10.0; Win64; x64'; }, 'get oscpu', 0),
-        configurable: true,
-        enumerable: true
-      });
-    }
-
-    if (cfg.languages && cfg.languages.length) {
-      Object.defineProperty(targetNav, 'languages', {
-        get: makeNative(function languages() { return cfg.languages; }, 'get languages', 0),
-        configurable: true,
-        enumerable: true
-      });
-      Object.defineProperty(targetNav, 'language', {
-        get: makeNative(function language() { return cfg.languages[0]; }, 'get language', 0),
-        configurable: true,
-        enumerable: true
-      });
-    }
-
-    // Do Not Track
-    Object.defineProperty(targetNav, 'doNotTrack', {
-      get: makeNative(function doNotTrack() { return '1'; }, 'get doNotTrack', 0),
-      configurable: true,
-      enumerable: true
-    });
-    try { window.doNotTrack = '1'; } catch(e) {}
-
-    // Navigator.webdriver Masking (Return false to match native Chrome and pass Cloudflare Turnstile)
-    try { delete Object.getPrototypeOf(navigator).webdriver; } catch(e) {}
-    try { delete navigator.webdriver; } catch(e) {}
-    try {
-      Object.defineProperty(targetNav, 'webdriver', {
-        get: makeNative(function webdriver() { return false; }, 'get webdriver', 0),
-        configurable: true,
-        enumerable: true
-      });
-    } catch(e) {}
-  } catch(e) {}
-
-  // Screen Dimensions on both Screen.prototype and window.screen
-  try {
-    const sw = Number(cfg.screenWidth) || 1920;
-    const sh = Number(cfg.screenHeight) || 1080;
-
-    const screenProps = {
-      width: { get: makeNative(function width() { return sw; }, 'get width', 0), configurable: true, enumerable: true },
-      height: { get: makeNative(function height() { return sh; }, 'get height', 0), configurable: true, enumerable: true },
-      availWidth: { get: makeNative(function availWidth() { return sw; }, 'get availWidth', 0), configurable: true, enumerable: true },
-      availHeight: { get: makeNative(function availHeight() { return sh - 40; }, 'get availHeight', 0), configurable: true, enumerable: true },
-      colorDepth: { get: makeNative(function colorDepth() { return 24; }, 'get colorDepth', 0), configurable: true, enumerable: true },
-      pixelDepth: { get: makeNative(function pixelDepth() { return 24; }, 'get pixelDepth', 0), configurable: true, enumerable: true }
-    };
-
-    if (typeof Screen !== 'undefined' && Screen.prototype) {
-      Object.defineProperties(Screen.prototype, screenProps);
-    }
-    if (typeof window !== 'undefined' && window.screen) {
-      Object.defineProperties(window.screen, screenProps);
-    }
-  } catch(e) {}
-
-  // WebGL Vendor & Renderer Spoofing
-  try {
-    if (cfg.webglVendor || cfg.webglRenderer) {
-      const targetVendor = cfg.webglVendor || 'Google Inc. (NVIDIA)';
-      const targetRenderer = cfg.webglRenderer || 'ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Direct3D11 vs_5_0 ps_5_0, D3D11)';
-
-      function hookWebGL(proto) {
-        if (!proto || !proto.getParameter) return;
-        const origGetParam = proto.getParameter;
-        proto.getParameter = makeNative(function getParameter(param) {
-          if (!this || (!(this instanceof (typeof WebGLRenderingContext !== 'undefined' ? WebGLRenderingContext : Object)) && !(this instanceof (typeof WebGL2RenderingContext !== 'undefined' ? WebGL2RenderingContext : Object)))) {
-            throw new TypeError("Failed to execute 'getParameter' on 'WebGLRenderingContext': Illegal invocation");
+          function getShiftedInfo(dateObj) {
+            const ms = origGetTime.call(dateObj);
+            if (Number.isNaN(ms)) return { valid: false, shifted: null, offsetMin: NaN };
+            const offsetMin = getOffsetMinutes(ms);
+            return { valid: true, ms, shifted: new OrigDate(ms - offsetMin * 60000), offsetMin };
           }
-          if (param === 37445) return targetVendor;
-          if (param === 37446) return targetRenderer;
-          return origGetParam.call(this, param);
-        }, 'getParameter', 1);
-      }
-      if (typeof WebGLRenderingContext !== 'undefined') hookWebGL(WebGLRenderingContext.prototype);
-      if (typeof WebGL2RenderingContext !== 'undefined') hookWebGL(WebGL2RenderingContext.prototype);
-    }
-  } catch(e) {}
 
-  // 4. Complete Timezone & Clock Emulation (100% Fidelity)
-  try {
-    if (cfg.timezone) {
-      const targetTz = cfg.timezone;
-      const targetOffset = typeof cfg.timezoneOffset === 'number' ? cfg.timezoneOffset : 0;
-      const OrigDate = Date;
-      const OrigDTF = Intl.DateTimeFormat;
-      const origGetTimezoneOffset = OrigDate.prototype.getTimezoneOffset;
-      const origToLocaleString = OrigDate.prototype.toLocaleString;
-      const origToLocaleDateString = OrigDate.prototype.toLocaleDateString;
-      const origToLocaleTimeString = OrigDate.prototype.toLocaleTimeString;
-      const origToTimeString = OrigDate.prototype.toTimeString;
-      const origToString = OrigDate.prototype.toString;
-      const origToDateString = OrigDate.prototype.toDateString;
-      const origResolvedOptions = OrigDTF.prototype.resolvedOptions;
+          function applyWallSetter(dateObj, utcSetterName, args) {
+            const info = getShiftedInfo(dateObj);
+            if (!info.valid) return origSetTime.call(dateObj, NaN);
+            const sh = info.shifted;
+            sh[utcSetterName](...args);
+            const newWallMs = sh.getTime();
+            if (Number.isNaN(newWallMs)) return origSetTime.call(dateObj, NaN);
+            const guessUtc = newWallMs + info.offsetMin * 60000;
+            const refinedOff = getOffsetMinutes(guessUtc);
+            return origSetTime.call(dateObj, newWallMs + refinedOff * 60000);
+          }
 
-      function getOffsetMsFor(date) {
-        try {
-          const utcStr = origToLocaleString.call(date, 'en-US', { timeZone: 'UTC', hour12: false });
-          const tzStr = origToLocaleString.call(date, 'en-US', { timeZone: targetTz, hour12: false });
-          return new OrigDate(utcStr).getTime() - new OrigDate(tzStr).getTime();
-        } catch(e) {
-          return targetOffset * 60000;
+          OrigDate.prototype.getTimezoneOffset = makeMethod('getTimezoneOffset', 0, function() {
+            return getShiftedInfo(this).offsetMin;
+          });
+
+          const wallGetters = [
+            ['getHours', 'getUTCHours'],
+            ['getMinutes', 'getUTCMinutes'],
+            ['getSeconds', 'getUTCSeconds'],
+            ['getDate', 'getUTCDate'],
+            ['getDay', 'getUTCDay'],
+            ['getMonth', 'getUTCMonth'],
+            ['getFullYear', 'getUTCFullYear']
+          ];
+          for (let i = 0; i < wallGetters.length; i++) {
+            const name = wallGetters[i][0];
+            const utcName = wallGetters[i][1];
+            OrigDate.prototype[name] = makeMethod(name, 0, function() {
+              const info = getShiftedInfo(this);
+              return info.valid ? info.shifted[utcName]() : NaN;
+            });
+          }
+          OrigDate.prototype.getYear = makeMethod('getYear', 0, function() {
+            const info = getShiftedInfo(this);
+            return info.valid ? info.shifted.getUTCFullYear() - 1900 : NaN;
+          });
+
+          const wallSetters = [
+            ['setHours', 'setUTCHours', 4],
+            ['setMinutes', 'setUTCMinutes', 3],
+            ['setSeconds', 'setUTCSeconds', 2],
+            ['setMilliseconds', 'setUTCMilliseconds', 1],
+            ['setDate', 'setUTCDate', 1],
+            ['setMonth', 'setUTCMonth', 2],
+            ['setFullYear', 'setUTCFullYear', 3]
+          ];
+          for (let i = 0; i < wallSetters.length; i++) {
+            const name = wallSetters[i][0];
+            const utcName = wallSetters[i][1];
+            const len = wallSetters[i][2];
+            OrigDate.prototype[name] = makeMethod(name, len, function(...args) {
+              return applyWallSetter(this, utcName, args);
+            });
+          }
+
+          OrigDate.prototype.toLocaleString = makeMethod('toLocaleString', 0, function(locales, options) {
+            origGetTime.call(this);
+            const opt = Object.assign({}, options);
+            if (!opt.timeZone) opt.timeZone = targetTz;
+            return origToLocaleString.call(this, locales, opt);
+          });
+          OrigDate.prototype.toLocaleDateString = makeMethod('toLocaleDateString', 0, function(locales, options) {
+            origGetTime.call(this);
+            const opt = Object.assign({}, options);
+            if (!opt.timeZone) opt.timeZone = targetTz;
+            return origToLocaleDateString.call(this, locales, opt);
+          });
+          OrigDate.prototype.toLocaleTimeString = makeMethod('toLocaleTimeString', 0, function(locales, options) {
+            origGetTime.call(this);
+            const opt = Object.assign({}, options);
+            if (!opt.timeZone) opt.timeZone = targetTz;
+            return origToLocaleTimeString.call(this, locales, opt);
+          });
+
+          const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+          const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+          const pad2 = (n) => String(n).padStart(2, '0');
+
+          OrigDate.prototype.toDateString = makeMethod('toDateString', 0, function() {
+            const info = getShiftedInfo(this);
+            if (!info.valid) return 'Invalid Date';
+            const sh = info.shifted;
+            return days[sh.getUTCDay()] + ' ' + months[sh.getUTCMonth()] + ' ' + pad2(sh.getUTCDate()) + ' ' + sh.getUTCFullYear();
+          });
+
+          OrigDate.prototype.toTimeString = makeMethod('toTimeString', 0, function() {
+            const info = getShiftedInfo(this);
+            if (!info.valid) return 'Invalid Date';
+            const sh = info.shifted;
+            const offsetMin = info.offsetMin;
+            const sign = offsetMin <= 0 ? '+' : '-';
+            const absMin = Math.abs(offsetMin);
+            let tzLong = targetTz;
+            try {
+              const p = tzNameFmt.formatToParts(info.ms).find((x) => x.type === 'timeZoneName');
+              if (p) tzLong = p.value;
+            } catch (_) {}
+            return pad2(sh.getUTCHours()) + ':' + pad2(sh.getUTCMinutes()) + ':' + pad2(sh.getUTCSeconds()) +
+              ' GMT' + sign + pad2(Math.floor(absMin / 60)) + pad2(absMin % 60) + ' (' + tzLong + ')';
+          });
+
+          OrigDate.prototype.toString = makeMethod('toString', 0, function() {
+            const info = getShiftedInfo(this);
+            if (!info.valid) return 'Invalid Date';
+            return this.toDateString() + ' ' + this.toTimeString();
+          });
+
+          OrigDTF.prototype.resolvedOptions = makeMethod('resolvedOptions', 0, function() {
+            const opts = origResolvedOptions.call(this);
+            if (!opts.timeZone || opts.timeZone === actualTz) {
+              opts.timeZone = targetTz;
+            }
+            return opts;
+          });
+
+          const CustomDTF = function DateTimeFormat(locales, options) {
+            const opt = Object.assign({}, options);
+            if (!opt.timeZone) opt.timeZone = targetTz;
+            if (new.target) return new OrigDTF(locales, opt);
+            return OrigDTF(locales, opt);
+          };
+          CustomDTF.prototype = OrigDTF.prototype;
+          CustomDTF.supportedLocalesOf = OrigDTF.supportedLocalesOf;
+          try {
+            Object.defineProperty(CustomDTF, 'length', { value: 0, writable: false, enumerable: false, configurable: true });
+          } catch (_) {}
+          sharedHookedFns.set(CustomDTF, 'DateTimeFormat');
+          win.Intl.DateTimeFormat = CustomDTF;
         }
       }
+    } catch (_) {}
 
-      function getShifted(date) {
-        origGetTimezoneOffset.call(date); // Enforces native TypeError if receiver not a Date
-        const offMs = getOffsetMsFor(date);
-        return {
-          shifted: new OrigDate(date.getTime() - offMs),
-          offsetMin: Math.round(offMs / 60000)
-        };
-      }
-
-      Date.prototype.getTimezoneOffset = makeNative(function getTimezoneOffset() {
-        return getShifted(this).offsetMin;
-      }, 'getTimezoneOffset', 0);
-
-      Date.prototype.getHours = makeNative(function getHours() {
-        return getShifted(this).shifted.getUTCHours();
-      }, 'getHours', 0);
-
-      Date.prototype.getMinutes = makeNative(function getMinutes() {
-        return getShifted(this).shifted.getUTCMinutes();
-      }, 'getMinutes', 0);
-
-      Date.prototype.getSeconds = makeNative(function getSeconds() {
-        return getShifted(this).shifted.getUTCSeconds();
-      }, 'getSeconds', 0);
-
-      Date.prototype.getDate = makeNative(function getDate() {
-        return getShifted(this).shifted.getUTCDate();
-      }, 'getDate', 0);
-
-      Date.prototype.getDay = makeNative(function getDay() {
-        return getShifted(this).shifted.getUTCDay();
-      }, 'getDay', 0);
-
-      Date.prototype.getMonth = makeNative(function getMonth() {
-        return getShifted(this).shifted.getUTCMonth();
-      }, 'getMonth', 0);
-
-      Date.prototype.getFullYear = makeNative(function getFullYear() {
-        return getShifted(this).shifted.getUTCFullYear();
-      }, 'getFullYear', 0);
-
-      Date.prototype.getYear = makeNative(function getYear() {
-        return getShifted(this).shifted.getUTCFullYear() - 1900;
-      }, 'getYear', 0);
-
-      Date.prototype.toLocaleString = makeNative(function toLocaleString(locales, options) {
-        origGetTimezoneOffset.call(this);
-        const opt = Object.assign({}, options);
-        if (!opt.timeZone) opt.timeZone = targetTz;
-        return origToLocaleString.call(this, locales, opt);
-      }, 'toLocaleString', 0);
-
-      Date.prototype.toLocaleDateString = makeNative(function toLocaleDateString(locales, options) {
-        origGetTimezoneOffset.call(this);
-        const opt = Object.assign({}, options);
-        if (!opt.timeZone) opt.timeZone = targetTz;
-        return origToLocaleDateString.call(this, locales, opt);
-      }, 'toLocaleDateString', 0);
-
-      Date.prototype.toLocaleTimeString = makeNative(function toLocaleTimeString(locales, options) {
-        origGetTimezoneOffset.call(this);
-        const opt = Object.assign({}, options);
-        if (!opt.timeZone) opt.timeZone = targetTz;
-        return origToLocaleTimeString.call(this, locales, opt);
-      }, 'toLocaleTimeString', 0);
-
-      Date.prototype.toDateString = makeNative(function toDateString() {
-        const { shifted } = getShifted(this);
-        const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-        const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-        const pad = n => String(n).padStart(2, '0');
-        return days[shifted.getUTCDay()] + ' ' + months[shifted.getUTCMonth()] + ' ' + pad(shifted.getUTCDate()) + ' ' + shifted.getUTCFullYear();
-      }, 'toDateString', 0);
-
-      Date.prototype.toTimeString = makeNative(function toTimeString() {
-        const { shifted, offsetMin } = getShifted(this);
-        const pad = n => String(n).padStart(2, '0');
-        const sign = offsetMin <= 0 ? '+' : '-';
-        const absMin = Math.abs(offsetMin);
-        const offH = pad(Math.floor(absMin / 60));
-        const offM = pad(absMin % 60);
-        let name = targetTz;
+    // 7. Canvas & Audio Noise (ONLY when captchaSafe is explicitly disabled)
+    if (!cfg.captchaSafe) {
+      if (cfg.canvasNoise && win.CanvasRenderingContext2D && win.HTMLCanvasElement) {
         try {
-          const parts = new OrigDTF('en-US', { timeZone: targetTz, timeZoneName: 'long' }).formatToParts(this);
-          const p = parts.find(x => x.type === 'timeZoneName');
-          if (p) name = p.value;
-        } catch(e) {}
-        const gmt = 'GMT' + sign + offH + offM + ' (' + name + ')';
-        return pad(shifted.getUTCHours()) + ':' + pad(shifted.getUTCMinutes()) + ':' + pad(shifted.getUTCSeconds()) + ' ' + gmt;
-      }, 'toTimeString', 0);
+          const shift = ((cfg.seed % 5) || 2);
+          const origGetImageData = win.CanvasRenderingContext2D.prototype.getImageData;
+          const origToDataURL = win.HTMLCanvasElement.prototype.toDataURL;
+          const origToBlob = win.HTMLCanvasElement.prototype.toBlob;
 
-      Date.prototype.toString = makeNative(function toString() {
-        return this.toDateString() + ' ' + this.toTimeString();
-      }, 'toString', 0);
+          const applyNoiseToImageData = (imgData) => {
+            const d = imgData.data;
+            for (let i = 0; i < d.length; i += 188) {
+              if (d[i + 3] > 0) d[i] = (d[i] + shift) % 256;
+            }
+            return imgData;
+          };
 
-      Intl.DateTimeFormat.prototype.resolvedOptions = makeNative(function resolvedOptions() {
-        const opts = origResolvedOptions.call(this);
-        opts.timeZone = targetTz;
-        return opts;
-      }, 'resolvedOptions', 0);
+          const makeNoisyCanvasCopy = (canvas) => {
+            if (!canvas || canvas.width <= 16 || canvas.height <= 16) return canvas;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return canvas;
+            const copy = win.document.createElement('canvas');
+            copy.width = canvas.width;
+            copy.height = canvas.height;
+            const cctx = copy.getContext('2d');
+            if (!cctx) return canvas;
+            cctx.drawImage(canvas, 0, 0);
+            const imgData = origGetImageData.call(cctx, 0, 0, copy.width, copy.height);
+            applyNoiseToImageData(imgData);
+            cctx.putImageData(imgData, 0, 0);
+            return copy;
+          };
 
-      const CustomDTF = function(...args) {
-        const locales = args[0];
-        const options = Object.assign({}, args[1]);
-        if (!options.timeZone) options.timeZone = targetTz;
-        if (new.target) return new OrigDTF(locales, options);
-        return OrigDTF(locales, options);
-      };
-      CustomDTF.prototype = OrigDTF.prototype;
-      CustomDTF.supportedLocalesOf = OrigDTF.supportedLocalesOf;
-      makeNative(CustomDTF, 'DateTimeFormat', 0);
-      Intl.DateTimeFormat = CustomDTF;
-    }
-  } catch(e) {}
+          win.CanvasRenderingContext2D.prototype.getImageData = makeMethod('getImageData', 4, function(...args) {
+            const imgData = origGetImageData.apply(this, args);
+            if (this.canvas && this.canvas.width > 16 && this.canvas.height > 16) {
+              applyNoiseToImageData(imgData);
+            }
+            return imgData;
+          });
 
-  // 5. Plugins Check (Preserve authentic native PluginArray in Chromium)
-  try {
-    if (!navigator.plugins || navigator.plugins.length === 0) {
-      function fakePlugin(name, filename, description, mimes) {
-        const p = { name, filename, description, length: mimes.length };
-        mimes.forEach((m, idx) => {
-          p[idx] = m;
-          p[m.type] = m;
-        });
-        return p;
-      }
-      const pdfMime = { type: 'application/pdf', suffixes: 'pdf', description: 'Portable Document Format' };
-      const textPdfMime = { type: 'text/pdf', suffixes: 'pdf', description: 'Portable Document Format' };
-      const p1 = fakePlugin('Chrome PDF Viewer', 'internal-pdf-viewer', 'Portable Document Format', [pdfMime, textPdfMime]);
-      const p2 = fakePlugin('Chromium PDF Viewer', 'internal-pdf-viewer', 'Portable Document Format', [pdfMime]);
-      const p3 = fakePlugin('WebKit built-in PDF', 'internal-pdf-viewer', 'Portable Document Format', [pdfMime]);
-      const fakePluginsList = [p1, p2, p3];
+          win.HTMLCanvasElement.prototype.toDataURL = makeMethod('toDataURL', 0, function(...args) {
+            try {
+              const copy = makeNoisyCanvasCopy(this);
+              return origToDataURL.apply(copy, args);
+            } catch (_) {
+              return origToDataURL.apply(this, args);
+            }
+          });
 
-      Object.defineProperty(navigator, 'plugins', {
-        get: makeNative(function plugins() {
-          const list = fakePluginsList.slice();
-          list.item = (i) => list[i] || null;
-          list.namedItem = (n) => list.find(p => p.name === n) || null;
-          list.refresh = () => {};
-          return list;
-        }, 'get plugins', 0),
-        configurable: true,
-        enumerable: true
-      });
-    }
-  } catch(e) {}
-
-  // 6. WebRTC IP Leak Protection
-  if (cfg.webrtcPolicy === 'disable') {
-    try {
-      window.RTCPeerConnection = undefined;
-      window.webkitRTCPeerConnection = undefined;
-      window.mozRTCPeerConnection = undefined;
-    } catch(e) {}
-  } else if (cfg.webrtcPolicy === 'disable_non_proxied_udp' && !cfg.captchaSafe && window.RTCPeerConnection) {
-    try {
-      const OrigPC = window.RTCPeerConnection;
-      const CustomPC = function(...args) {
-        const pc = new OrigPC(...args);
-        const origAddEventListener = pc.addEventListener;
-        pc.addEventListener = function(type, listener, ...rest) {
-          if (type === 'icecandidate') {
-            const wrapped = function(e) {
-              if (e.candidate && e.candidate.candidate) {
-                const cand = e.candidate.candidate;
-                if (/192\\.168\\.|10\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.|typ host/.test(cand)) {
-                  return;
-                }
+          if (typeof origToBlob === 'function') {
+            win.HTMLCanvasElement.prototype.toBlob = makeMethod('toBlob', 1, function(...args) {
+              try {
+                const copy = makeNoisyCanvasCopy(this);
+                return origToBlob.apply(copy, args);
+              } catch (_) {
+                return origToBlob.apply(this, args);
               }
-              listener.call(this, e);
-            };
-            return origAddEventListener.call(this, type, wrapped, ...rest);
+            });
           }
-          return origAddEventListener.call(this, type, listener, ...rest);
-        };
-        return pc;
-      };
-      CustomPC.prototype = OrigPC.prototype;
-      makeNative(CustomPC, 'RTCPeerConnection', 0);
-      window.RTCPeerConnection = CustomPC;
-    } catch(e) {}
-  }
-
-  // 7. Canvas, Audio, WebGL Fingerprint Protection (Captcha-Safe Guarantee)
-  if (!cfg.captchaSafe) {
-    if (cfg.canvasNoise) {
-      try {
-        const shift = ((cfg.seed % 7) || 3);
-        const origGetImageData = CanvasRenderingContext2D.prototype.getImageData;
-        CanvasRenderingContext2D.prototype.getImageData = makeNative(function getImageData(...args) {
-          const imgData = origGetImageData.apply(this, args);
-          const d = imgData.data;
-          for (let i = 0; i < d.length; i += 188) {
-            if (d[i + 3] > 0) d[i] = (d[i] + shift) % 256;
-          }
-          return imgData;
-        }, 'getImageData', 4);
-      } catch(e) {}
-    }
-
-    if (cfg.audioNoise && window.AudioBuffer) {
-      try {
-        const origGetChannelData = AudioBuffer.prototype.getChannelData;
-        AudioBuffer.prototype.getChannelData = makeNative(function getChannelData(channel) {
-          const data = origGetChannelData.call(this, channel);
-          for (let i = 0; i < data.length; i += 200) {
-            data[i] = data[i] + (Math.sin(i + (cfg.seed || 42)) * 1e-7);
-          }
-          return data;
-        }, 'getChannelData', 1);
-      } catch(e) {}
-    }
-  }
-
-  // 8. Clean Chrome Runtime / App / LoadTimes
-  try {
-    if (!window.chrome) window.chrome = {};
-    if (!window.chrome.app) {
-      window.chrome.app = {
-        isInstalled: false,
-        InstallState: { DISABLED: 'disabled', INSTALLED: 'installed', NOT_INSTALLED: 'not_installed' },
-        RunningState: { CANNOT_RUN: 'cannot_run', READY_TO_RUN: 'ready_to_run', RUNNING: 'running' },
-        getDetails: makeNative(function getDetails() { return null; }, 'getDetails', 0),
-        getIsInstalled: makeNative(function getIsInstalled() { return false; }, 'getIsInstalled', 0),
-        installState: makeNative(function installState() { return 'not_installed'; }, 'installState', 0),
-        runningState: makeNative(function runningState() { return 'cannot_run'; }, 'runningState', 0)
-      };
-    }
-    if (!window.chrome.csi) window.chrome.csi = makeNative(function csi() { return { startE: Date.now() }; }, 'csi', 0);
-    if (!window.chrome.loadTimes) window.chrome.loadTimes = makeNative(function loadTimes() { return { requestTime: Date.now() / 1000 }; }, 'loadTimes', 0);
-  } catch(e) {}
-
-  // 9. IFrame Interception (Prevent detached/about:blank iframe leaks safely without breaking cross-origin widgets)
-  try {
-    function applyStealthToIframe(win) {
-      if (!win) return;
-      try {
-        if (win.__pb_stealth_applied__) return;
-        win.__pb_stealth_applied__ = true;
-      } catch(e) {
-        // Cross-origin iframe (e.g. Cloudflare Turnstile, reCAPTCHA)
-        return;
+        } catch (_) {}
       }
-      try {
-        const tNav = (typeof win.Navigator !== 'undefined' && win.Navigator.prototype) ? win.Navigator.prototype : win.navigator;
-        if (tNav) {
-          try { Object.defineProperty(tNav, 'platform', { get: makeNative(function platform() { return cfg.platform; }, 'get platform', 0), configurable: true }); } catch(e) {}
-          try { Object.defineProperty(tNav, 'hardwareConcurrency', { get: makeNative(function hardwareConcurrency() { return Number(cfg.hardwareConcurrency) || 8; }, 'get hardwareConcurrency', 0), configurable: true }); } catch(e) {}
-          try { Object.defineProperty(tNav, 'deviceMemory', { get: makeNative(function deviceMemory() { return Number(cfg.deviceMemory) || 8; }, 'get deviceMemory', 0), configurable: true }); } catch(e) {}
-          if (cfg.userAgent) {
-            try { Object.defineProperty(tNav, 'userAgent', { get: makeNative(function userAgent() { return cfg.userAgent; }, 'get userAgent', 0), configurable: true }); } catch(e) {}
-            try { Object.defineProperty(tNav, 'appVersion', { get: makeNative(function appVersion() { return cfg.userAgent.replace(/^Mozilla\\//, ''); }, 'get appVersion', 0), configurable: true }); } catch(e) {}
-          }
-        }
-      } catch(e) {}
-    }
 
-    const origContentWindowDesc = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'contentWindow');
-    if (origContentWindowDesc && origContentWindowDesc.get) {
-      Object.defineProperty(HTMLIFrameElement.prototype, 'contentWindow', {
-        get: makeNative(function contentWindow() {
-          const win = origContentWindowDesc.get.call(this);
-          try {
-            if (win) applyStealthToIframe(win);
-          } catch(e) {}
-          return win;
-        }, 'get contentWindow', 0),
-        configurable: true,
-        enumerable: true
-      });
-    }
-  } catch(e) {}
-
-  // 10. Web Worker Stealth Protection (Safe against Cloudflare Turnstile, reCAPTCHA, and module workers)
-  try {
-    if (typeof Worker !== 'undefined') {
-      const OrigWorker = window.Worker;
-      const workerStealthHook = '(function() { try { const cfg = ' + JSON.stringify(cfg) + '; if (typeof self !== "undefined" && self.navigator) { try { Object.defineProperty(self.navigator, "platform", { get: () => cfg.platform, configurable: true }); } catch(e) {} try { Object.defineProperty(self.navigator, "hardwareConcurrency", { get: () => cfg.hardwareConcurrency, configurable: true }); } catch(e) {} try { Object.defineProperty(self.navigator, "deviceMemory", { get: () => cfg.deviceMemory, configurable: true }); } catch(e) {} if (cfg.userAgent) { try { Object.defineProperty(self.navigator, "userAgent", { get: () => cfg.userAgent, configurable: true }); } catch(e) {} } if (cfg.languages) { try { Object.defineProperty(self.navigator, "languages", { get: () => cfg.languages, configurable: true }); } catch(e) {} try { Object.defineProperty(self.navigator, "language", { get: () => cfg.languages[0], configurable: true }); } catch(e) {} } } if (cfg.timezone) { const OrigDate = Date; const OrigDTF = Intl.DateTimeFormat; const targetTz = cfg.timezone; const targetOffset = cfg.timezoneOffset || 0; const origToLocale = OrigDate.prototype.toLocaleString; function getOffMs(d) { try { const u = origToLocale.call(d, "en-US", { timeZone: "UTC", hour12: false }); const t = origToLocale.call(d, "en-US", { timeZone: targetTz, hour12: false }); return new OrigDate(u).getTime() - new OrigDate(t).getTime(); } catch(e) { return targetOffset * 60000; } } function getSh(d) { const off = getOffMs(d); return { sh: new OrigDate(d.getTime() - off), min: Math.round(off / 60000) }; } Date.prototype.getTimezoneOffset = function() { return getSh(this).min; }; Date.prototype.getHours = function() { return getSh(this).sh.getUTCHours(); }; Date.prototype.getMinutes = function() { return getSh(this).sh.getUTCMinutes(); }; Date.prototype.getSeconds = function() { return getSh(this).sh.getUTCSeconds(); }; Date.prototype.getDate = function() { return getSh(this).sh.getUTCDate(); }; Date.prototype.getDay = function() { return getSh(this).sh.getUTCDay(); }; Date.prototype.getMonth = function() { return getSh(this).sh.getUTCMonth(); }; Date.prototype.getFullYear = function() { return getSh(this).sh.getUTCFullYear(); }; Date.prototype.getYear = function() { return getSh(this).sh.getUTCFullYear() - 1900; }; Intl.DateTimeFormat.prototype.resolvedOptions = function() { const o = OrigDTF.prototype.resolvedOptions.call(this); o.timeZone = targetTz; return o; }; } } catch(e) {} })();';
-
-      const PatchedWorker = function Worker(scriptURL, options) {
-        if (!new.target) return new PatchedWorker(scriptURL, options);
+      if (cfg.audioNoise && win.AudioBuffer) {
         try {
-          const urlStr = (scriptURL instanceof URL) ? scriptURL.href : String(scriptURL);
-          // Never wrap Cloudflare, Turnstile, reCAPTCHA, hCaptcha, or module workers
-          if (
-            (options && options.type === 'module') ||
-            urlStr.indexOf('challenge-platform') !== -1 ||
-            urlStr.indexOf('turnstile') !== -1 ||
-            urlStr.indexOf('recaptcha') !== -1 ||
-            urlStr.indexOf('hcaptcha') !== -1 ||
-            urlStr.indexOf('cloudflare') !== -1 ||
-            urlStr.indexOf('challenges.cloudflare.com') !== -1
-          ) {
-            return new OrigWorker(scriptURL, options);
-          }
-          const code = workerStealthHook + '\\nimportScripts(' + JSON.stringify(urlStr) + ');';
-          const blob = new Blob([code], { type: 'application/javascript' });
-          const blobUrl = URL.createObjectURL(blob);
-          try {
-            return new OrigWorker(blobUrl, options);
-          } catch(e) {
-            return new OrigWorker(scriptURL, options);
-          }
-        } catch(e) {
-          return new OrigWorker(scriptURL, options);
-        }
-      };
-      PatchedWorker.prototype = OrigWorker.prototype;
-      makeNative(PatchedWorker, 'Worker', 1);
-      window.Worker = PatchedWorker;
-    }
-  } catch(e) {}
-
-  // 11. SpeechSynthesis Voices Harmonization (Prevent OS & Speech Engine Leaks)
-  try {
-    if (typeof window.speechSynthesis !== 'undefined') {
-      const isMac = cfg.platform && cfg.platform.includes('Mac');
-      const isLinux = cfg.platform && cfg.platform.includes('Linux');
-
-      function createVoiceItem(name, lang, isDef) {
-        const v = {
-          default: !!isDef,
-          lang: lang,
-          localService: true,
-          name: name,
-          voiceURI: name
-        };
-        if (typeof SpeechSynthesisVoice !== 'undefined' && SpeechSynthesisVoice.prototype) {
-          Object.setPrototypeOf(v, SpeechSynthesisVoice.prototype);
-        }
-        return v;
+          const origGetChannelData = win.AudioBuffer.prototype.getChannelData;
+          win.AudioBuffer.prototype.getChannelData = makeMethod('getChannelData', 1, function(channel) {
+            const data = origGetChannelData.call(this, channel);
+            for (let i = 0; i < data.length; i += 200) {
+              data[i] = data[i] + (Math.sin(i + (cfg.seed || 42)) * 1e-7);
+            }
+            return data;
+          });
+        } catch (_) {}
       }
-
-      let syntheticVoices = [];
-      if (isMac) {
-        syntheticVoices = [
-          createVoiceItem('Alex', 'en-US', true),
-          createVoiceItem('Samantha', 'en-US', false),
-          createVoiceItem('Victoria', 'en-US', false),
-          createVoiceItem('Fred', 'en-US', false)
-        ];
-      } else if (isLinux) {
-        syntheticVoices = [
-          createVoiceItem('English (America)', 'en-US', true),
-          createVoiceItem('default', 'en-US', false)
-        ];
-      } else {
-        // Windows standard voices matching real Chrome on Windows
-        syntheticVoices = [
-          createVoiceItem('Microsoft David - English (United States)', 'en-US', true),
-          createVoiceItem('Microsoft Mark - English (United States)', 'en-US', false),
-          createVoiceItem('Microsoft Zira - English (United States)', 'en-US', false),
-          createVoiceItem('Google US English', 'en-US', false)
-        ];
-      }
-
-      window.speechSynthesis.getVoices = makeNative(function getVoices() {
-        return syntheticVoices.slice();
-      }, 'getVoices', 0);
     }
-  } catch(e) {}
 
-  // 12. AudioContext SampleRate Harmonization (Standard 48000Hz Desktop Stack)
-  try {
-    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-    if (AudioContextClass && AudioContextClass.prototype) {
+    // 8. Same-Origin Synchronous IFrame Protection (disabled in Captcha Safe mode)
+    if (!cfg.captchaSafe) {
       try {
-        Object.defineProperty(AudioContextClass.prototype, 'sampleRate', {
-          get: makeNative(function sampleRate() { return 48000; }, 'get sampleRate', 0),
-          configurable: true,
-          enumerable: true
-        });
-      } catch(e) {}
+        const iframeProto = win.HTMLIFrameElement && win.HTMLIFrameElement.prototype;
+        if (iframeProto) {
+          const cwDesc = Object.getOwnPropertyDescriptor(iframeProto, 'contentWindow');
+          if (cwDesc && typeof cwDesc.get === 'function') {
+            Object.defineProperty(iframeProto, 'contentWindow', {
+              get: makeGetter('contentWindow', function() {
+                const childWin = cwDesc.get.call(this);
+                if (childWin) {
+                  let sameOrigin = false;
+                  try { void childWin.document; sameOrigin = true; } catch (_) {}
+                  if (sameOrigin) installStealth(childWin);
+                }
+                return childWin;
+              }),
+              configurable: true,
+              enumerable: true
+            });
+          }
+          const cdDesc = Object.getOwnPropertyDescriptor(iframeProto, 'contentDocument');
+          if (cdDesc && typeof cdDesc.get === 'function') {
+            Object.defineProperty(iframeProto, 'contentDocument', {
+              get: makeGetter('contentDocument', function() {
+                const doc = cdDesc.get.call(this);
+                if (doc && doc.defaultView) installStealth(doc.defaultView);
+                return doc;
+              }),
+              configurable: true,
+              enumerable: true
+            });
+          }
+        }
+      } catch (_) {}
     }
-  } catch(e) {}
+
+    // 9. SpeechSynthesis Voices Protection on Cross-OS Emulation
+    if (cfg.isCrossPlatform) {
+      try {
+        const ssProto = win.SpeechSynthesis && win.SpeechSynthesis.prototype;
+        if (ssProto && typeof ssProto.getVoices === 'function') {
+          ssProto.getVoices = makeMethod('getVoices', 0, function() {
+            return [];
+          });
+        }
+      } catch (_) {}
+    }
+  }
+
+  installStealth(window);
 })();
 `;
 }
@@ -1133,7 +1451,17 @@ let profilesCorrupt = false;
 let proxiesCorrupt = false;
 
 function writeJsonAtomic(file, data) {
-  const tmp = file + '.tmp';
+  try {
+    if (fs.existsSync(file)) {
+      const existingRaw = fs.readFileSync(file, 'utf8');
+      const parsed = JSON.parse(existingRaw);
+      if (Array.isArray(parsed)) {
+        fs.writeFileSync(file + '.bak', existingRaw, 'utf8');
+      }
+    }
+  } catch { }
+
+  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
   try {
     fs.renameSync(tmp, file);
@@ -1144,6 +1472,19 @@ function writeJsonAtomic(file, data) {
 }
 
 function restoreLatestBackup(backupPrefix, targetFile) {
+  const bakFile = targetFile + '.bak';
+  try {
+    if (fs.existsSync(bakFile)) {
+      const raw = fs.readFileSync(bakFile, 'utf8');
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        const tmp = `${targetFile}.${process.pid}.${Date.now()}.tmp`;
+        fs.writeFileSync(tmp, JSON.stringify(parsed, null, 2), 'utf8');
+        fs.renameSync(tmp, targetFile);
+        return true;
+      }
+    }
+  } catch { }
   try {
     const candidates = fs.readdirSync(DATA_DIR)
       .filter((n) => n.startsWith(backupPrefix) && n.endsWith('.json'))
@@ -1154,7 +1495,9 @@ function restoreLatestBackup(backupPrefix, targetFile) {
         const raw = fs.readFileSync(path.join(DATA_DIR, name), 'utf8');
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) {
-          writeJsonAtomic(targetFile, parsed);
+          const tmp = `${targetFile}.${process.pid}.${Date.now()}.tmp`;
+          fs.writeFileSync(tmp, JSON.stringify(parsed, null, 2), 'utf8');
+          fs.renameSync(tmp, targetFile);
           return true;
         }
       } catch { }
@@ -1170,29 +1513,61 @@ function loadProfiles() {
     const parsed = JSON.parse(fs.readFileSync(PROFILES_FILE, 'utf8'));
     if (!Array.isArray(parsed)) return [];
     profilesCorrupt = false;
+    const canSaveSecrets = !app || (typeof app.isReady === 'function' && app.isReady());
+    const engineInfo = getActiveEngineVersion();
     let updated = false;
-    for (const p of parsed) {
-      if (!p || typeof p !== 'object' || Array.isArray(p)) continue;
-      if (!p.fingerprint || typeof p.fingerprint !== 'object') {
+    const cleanedProfiles = [];
+    for (const rawItem of parsed) {
+      if (!isPlainObject(rawItem)) continue;
+      const p = stripProtoKeys(rawItem);
+      if (!isPlainObject(p.fingerprint)) {
         p.fingerprint = generateSmartFingerprint();
         updated = true;
-      }
-      if (p.proxy && typeof p.proxy === 'object' && typeof p.proxy.password === 'string' && p.proxy.password) {
-        const decrypted = decryptSecret(p.proxy.password);
-        if (decrypted !== p.proxy.password) {
-          p.proxy.password = decrypted;
-        } else if (!p.proxy.password.startsWith(ENC_PREFIX) && !p.proxy.password.startsWith(ENC_V2_PREFIX)) {
+      } else {
+        const osName = ['windows', 'windows10', 'mac', 'linux'].includes(p.fingerprint.os) ? p.fingerprint.os : 'windows';
+        const syncedUa = normalizeUserAgentToEngine(p.fingerprint.userAgent, osName, engineInfo);
+        if (syncedUa !== p.fingerprint.userAgent) {
+          p.fingerprint.userAgent = syncedUa;
           updated = true;
         }
       }
+      if (typeof p.group !== 'string') { p.group = ''; updated = true; }
+      else p.group = cleanGroup(p.group);
+      if (!PROFILE_STATUS_SET.has(p.status)) { p.status = 'ready'; updated = true; }
+      if (typeof p.pinned !== 'boolean') { p.pinned = Boolean(p.pinned); updated = true; }
+      if (!Array.isArray(p.startupUrls)) {
+        p.startupUrls = cleanStartupUrls(null, p.startupUrl);
+        p.startupUrl = p.startupUrls[0] || '';
+        updated = true;
+      } else {
+        p.startupUrls = cleanStartupUrls(p.startupUrls, p.startupUrl);
+        p.startupUrl = p.startupUrls[0] || '';
+      }
+      if (!Array.isArray(p.customExtensions)) {
+        p.customExtensions = [];
+        updated = true;
+      } else {
+        p.customExtensions = cleanCustomExtensions(p.customExtensions, false);
+      }
+
+      if (p.proxy && typeof p.proxy === 'object' && typeof p.proxy.password === 'string' && p.proxy.password) {
+        if (p.proxy.password.startsWith(ENC_PREFIX) && !canSaveSecrets) {
+          p.proxy.password = '';
+        } else {
+          const decrypted = decryptSecret(p.proxy.password);
+          if (decrypted !== p.proxy.password) {
+            p.proxy.password = decrypted;
+          } else if (!p.proxy.password.startsWith(ENC_PREFIX) && !p.proxy.password.startsWith(ENC_V2_PREFIX)) {
+            updated = true;
+          }
+        }
+      }
+      cleanedProfiles.push(p);
     }
-    if (updated && !profilesCorrupt) saveProfiles(parsed);
-    return parsed;
+    if (updated && canSaveSecrets && !profilesCorrupt) saveProfiles(cleanedProfiles);
+    return cleanedProfiles;
   } catch (err) {
     if (err && err.code !== 'ENOENT') {
-      // NOTE: only a JSON.parse failure (SyntaxError) marks the file corrupt.
-      // Entries with wrong types (e.g. [null, 42]) load fine — the loop above
-      // skips them — and must NOT trip the corrupt guard or block saving.
       if (err instanceof SyntaxError) {
         profilesCorrupt = true;
         try {
@@ -1200,7 +1575,6 @@ function loadProfiles() {
             fs.copyFileSync(PROFILES_FILE, path.join(DATA_DIR, `profiles.corrupt-${Date.now()}.json`));
           }
         } catch { }
-        // Attempt automatic recovery from the newest intact backup
         if (restoreLatestBackup('profiles.corrupt-', PROFILES_FILE)) {
           profilesCorrupt = false;
           return loadProfiles();
@@ -1240,19 +1614,28 @@ function loadProxies() {
     const parsed = JSON.parse(fs.readFileSync(PROXIES_FILE, 'utf8'));
     if (!Array.isArray(parsed)) return [];
     proxiesCorrupt = false;
+    const canSaveSecrets = !app || (typeof app.isReady === 'function' && app.isReady());
     let updated = false;
     for (const prx of parsed) {
       if (!prx || typeof prx !== 'object' || Array.isArray(prx)) continue;
+      if (!prx.id || typeof prx.id !== 'string') {
+        prx.id = 'prx_' + Date.now().toString(36) + '_' + crypto.randomBytes(3).toString('hex');
+        updated = true;
+      }
       if (typeof prx.password === 'string' && prx.password) {
-        const decrypted = decryptSecret(prx.password);
-        if (decrypted !== prx.password) {
-          prx.password = decrypted;
-        } else if (!prx.password.startsWith(ENC_PREFIX) && !prx.password.startsWith(ENC_V2_PREFIX)) {
-          updated = true;
+        if (prx.password.startsWith(ENC_PREFIX) && !canSaveSecrets) {
+          prx.password = '';
+        } else {
+          const decrypted = decryptSecret(prx.password);
+          if (decrypted !== prx.password) {
+            prx.password = decrypted;
+          } else if (!prx.password.startsWith(ENC_PREFIX) && !prx.password.startsWith(ENC_V2_PREFIX)) {
+            updated = true;
+          }
         }
       }
     }
-    if (updated && !proxiesCorrupt) saveProxies(parsed);
+    if (updated && canSaveSecrets && !proxiesCorrupt) saveProxies(parsed);
     return parsed;
   } catch (err) {
     if (err && err.code !== 'ENOENT') {
@@ -1293,10 +1676,44 @@ function saveProxies(proxies) {
 }
 
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+const PROFILE_STATUS_SET = new Set(['ready', 'active', 'review', 'archived']);
+const FORBIDDEN_PROTO_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function isPlainObject(v) {
+  return !!v && typeof v === 'object' && !Array.isArray(v);
+}
+
+function hasProtoKeys(obj) {
+  if (!obj || typeof obj !== 'object') return false;
+  for (const key of Object.keys(obj)) {
+    if (FORBIDDEN_PROTO_KEYS.has(key)) return true;
+  }
+  return false;
+}
+
+function stripProtoKeys(obj) {
+  if (Array.isArray(obj)) return obj.map(stripProtoKeys);
+  if (!isPlainObject(obj)) return obj;
+  const out = {};
+  for (const key of Object.keys(obj)) {
+    if (FORBIDDEN_PROTO_KEYS.has(key)) continue;
+    out[key] = stripProtoKeys(obj[key]);
+  }
+  return out;
+}
 
 function cleanName(raw) {
   const n = String(raw || '').replace(/[\x00-\x1f\x7f\r\n]/g, '').trim().slice(0, 60);
   return n || 'Untitled Profile';
+}
+
+function cleanGroup(raw) {
+  return String(raw || '').replace(/[\x00-\x1f\x7f\r\n]/g, '').trim().slice(0, 40);
+}
+
+function cleanStatus(raw) {
+  const s = String(raw || '').trim().toLowerCase();
+  return PROFILE_STATUS_SET.has(s) ? s : 'ready';
 }
 
 function cleanColor(raw) {
@@ -1317,6 +1734,101 @@ function cleanStartupUrl(raw) {
   }
 }
 
+function cleanStartupUrls(rawUrls, fallbackSingleUrl) {
+  const out = [];
+  const seen = new Set();
+  const pushClean = (val) => {
+    const cleaned = cleanStartupUrl(val);
+    if (cleaned && !seen.has(cleaned)) {
+      seen.add(cleaned);
+      out.push(cleaned);
+    }
+  };
+  if (Array.isArray(rawUrls)) {
+    for (const item of rawUrls) {
+      if (out.length >= 15) break;
+      pushClean(item);
+    }
+  } else if (typeof rawUrls === 'string' && rawUrls.trim()) {
+    for (const part of rawUrls.split(/[\r\n,]+/)) {
+      if (out.length >= 15) break;
+      pushClean(part);
+    }
+  }
+  if (out.length === 0 && typeof fallbackSingleUrl === 'string' && fallbackSingleUrl.trim()) {
+    pushClean(fallbackSingleUrl);
+  }
+  return out;
+}
+
+function validateExtensionDir(dirPath) {
+  if (typeof dirPath !== 'string') return { ok: false, error: 'INVALID_EXTENSION_PATH' };
+  const raw = dirPath.replace(/[\x00-\x1f\x7f\r\n]/g, '').trim();
+  if (!raw || raw.includes('\0') || !path.isAbsolute(raw)) {
+    return { ok: false, error: 'INVALID_EXTENSION_PATH' };
+  }
+  if (raw.split(/[\\/]+/).includes('..')) {
+    return { ok: false, error: 'PATH_TRAVERSAL_BLOCKED' };
+  }
+  try {
+    const resolved = fs.realpathSync(path.resolve(raw));
+    const stat = fs.lstatSync(resolved);
+    if (!stat.isDirectory() || stat.isSymbolicLink()) {
+      return { ok: false, error: 'NOT_A_DIRECTORY' };
+    }
+    const manifestPath = path.join(resolved, 'manifest.json');
+    if (!fs.existsSync(manifestPath)) {
+      return { ok: false, error: 'MISSING_MANIFEST_JSON' };
+    }
+    const mStat = fs.lstatSync(manifestPath);
+    if (!mStat.isFile() || mStat.isSymbolicLink() || mStat.size > 512 * 1024) {
+      return { ok: false, error: 'INVALID_MANIFEST_FILE' };
+    }
+    const resolvedManifest = fs.realpathSync(manifestPath);
+    const resolvedPrefix = resolved.endsWith(path.sep) ? resolved : resolved + path.sep;
+    if (!resolvedManifest.toLowerCase().startsWith(resolvedPrefix.toLowerCase())) {
+      return { ok: false, error: 'PATH_TRAVERSAL_BLOCKED' };
+    }
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    if (!isPlainObject(manifest) || (manifest.manifest_version !== 2 && manifest.manifest_version !== 3)) {
+      return { ok: false, error: 'INVALID_MANIFEST_VERSION' };
+    }
+    return {
+      ok: true,
+      path: resolved,
+      name: String(manifest.name || path.basename(resolved)).replace(/[\x00-\x1f\x7f\r\n]/g, '').slice(0, 80)
+    };
+  } catch {
+    return { ok: false, error: 'EXTENSION_VALIDATION_FAILED' };
+  }
+}
+
+function cleanCustomExtensions(raw, strictDiskCheck = true) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const item of raw) {
+    if (out.length >= 10) break;
+    if (typeof item !== 'string') continue;
+    const trimmed = item.replace(/[\x00-\x1f\x7f\r\n]/g, '').trim();
+    if (!trimmed || !path.isAbsolute(trimmed) || trimmed.split(/[\\/]+/).includes('..')) continue;
+    if (strictDiskCheck) {
+      const check = validateExtensionDir(trimmed);
+      if (check.ok && !seen.has(check.path.toLowerCase())) {
+        seen.add(check.path.toLowerCase());
+        out.push(check.path);
+      }
+    } else {
+      const normalized = path.resolve(trimmed);
+      if (!seen.has(normalized.toLowerCase())) {
+        seen.add(normalized.toLowerCase());
+        out.push(normalized);
+      }
+    }
+  }
+  return out;
+}
+
 function cleanProxy(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const enabled = raw.enabled !== false;
@@ -1329,9 +1841,42 @@ function cleanProxy(raw) {
   const port = parseInt(String(raw.port || '').trim(), 10);
   if (!Number.isInteger(port) || port < 1 || port > 65535) return null;
   const type = (raw.type === 'socks5') ? 'socks5' : 'http';
-  const username = String(raw.username || '').replace(/[\x00-\x1f\x7f\r\n]/g, '').trim().slice(0, 100);
-  const password = String(raw.password || '').replace(/[\x00-\x1f\x7f\r\n]/g, '').trim().slice(0, 100);
-  return { enabled: true, type, host, port, username, password };
+  const username = String(raw.username || '').replace(/[\x00-\x1f\x7f\r\n]/g, '').trim().slice(0, 256);
+  const password = String(raw.password || '').replace(/[\x00-\x1f\x7f\r\n]/g, '').trim().slice(0, 256);
+  const name = String(raw.name || '').replace(/[\x00-\x1f\x7f\r\n]/g, '').trim().slice(0, 80);
+  return { enabled: true, type, host, port, username, password, name };
+}
+
+function cleanSavedProxyItem(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const base = cleanProxy({ ...raw, enabled: true });
+  if (!base) return null;
+  const rawId = typeof raw.id === 'string' ? raw.id.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) : '';
+  const id = rawId || ('prx_' + Date.now().toString(36) + '_' + crypto.randomBytes(3).toString('hex'));
+  const status = ['alive', 'dead', 'untested'].includes(raw.status) ? raw.status : 'untested';
+  const latencyMs = (typeof raw.latencyMs === 'number' && Number.isFinite(raw.latencyMs) && raw.latencyMs >= 0) ? Math.round(raw.latencyMs) : null;
+  const cleanStr = (v, max) => String(v || '').replace(/[\x00-\x1f\x7f\r\n]/g, '').trim().slice(0, max);
+  const lastTested = (typeof raw.lastTested === 'number' && Number.isFinite(raw.lastTested) && raw.lastTested > 0) ? raw.lastTested : null;
+  return {
+    id,
+    name: cleanStr(raw.name, 80),
+    type: base.type,
+    host: base.host,
+    port: base.port,
+    username: base.username,
+    password: base.password,
+    status,
+    latencyMs,
+    country: cleanStr(raw.country, 80),
+    countryCode: cleanStr(raw.countryCode, 8).toUpperCase(),
+    flag: cleanStr(raw.flag, 16) || '🌐',
+    timezone: raw.timezone ? cleanStr(raw.timezone, 60) : null,
+    city: cleanStr(raw.city, 80),
+    isp: cleanStr(raw.isp, 100),
+    likelyLinuxExit: Boolean(raw.likelyLinuxExit),
+    exitIp: cleanStr(raw.exitIp, 64),
+    lastTested
+  };
 }
 
 function cleanTags(raw) {
@@ -1349,7 +1894,7 @@ function cleanNotes(raw) {
   return String(raw || '').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '').trim().slice(0, 2000);
 }
 
-/* Base Anti-Detection Flags */
+/* Base Anti-Detection Flags (clean, natural desktop flags without bot/automation tells or warning banners) */
 const PRIVATE_FLAGS = [
   '--no-first-run',
   '--no-default-browser-check',
@@ -1361,59 +1906,20 @@ const PRIVATE_FLAGS = [
   '--disable-crash-reporter',
   '--disable-client-side-phishing-detection',
   '--disable-search-engine-choice-screen',
-  '--disable-features=msImplicitSignIn,msAccountManagement,msTokenBroker,msSingleSignOn,msEdgePasswordManager,msEdgeFre,msSmartScreenProtection,msHubs,msPersonalizeWebExperience,Translate,OptimizationHints,MediaRouter,ChromeWhatsNewUI,AutofillServerCommunication,InterestFeedContentSuggestions,WebRtcHideLocalIpsWithMdns',
-  '--edge-skip-first-run-experience',
-  '--disable-gcm',
   '--disable-default-apps',
-  '--disable-extensions-file-access-check',
-  '--metrics-recording-only',
-  '--noerrdialogs',
-  '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
-  '--enforce-webrtc-ip-permission-check',
   '--disable-dns-prefetch',
-  '--dns-prefetch-disable',
-  '--password-store=basic',
-  '--disable-session-crashed-bubble'
+  '--disable-session-crashed-bubble',
+  '--hide-crash-restore-bubble',
+  '--suppress-message-center-popups'
 ];
 
 function findChromiumBinary() {
-  const localAppData = process.env.LOCALAPPDATA || '';
-  const candidates = [
-    CHROMIUM_EXE,
-    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
-    'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
-    localAppData ? path.join(localAppData, 'Google\\Chrome\\Application\\chrome.exe') : null,
-    'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
-    'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe'
-  ];
-  for (const c of candidates) {
-    try {
-      if (c && fs.existsSync(c)) return c;
-    } catch { }
-  }
-  return null;
+  const browsers = discoverBrowsers();
+  return browsers.length > 0 ? browsers[0].path : null;
 }
 
-// Google blocks account sign-in on unsigned Chromium builds (e.g. Ungoogled
-// Chromium) with "This browser or app may not be secure" — that check is done
-// server-side and cannot be bypassed by UA spoofing. Prefer a Google-signed
-// system browser (Chrome/Edge) for launches; fall back to the downloaded
-// Ungoogled Chromium only when no system browser is available.
 function findGoogleCapableBrowser() {
-  const localAppData = process.env.LOCALAPPDATA || '';
-  const candidates = [
-    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
-    'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
-    localAppData ? path.join(localAppData, 'Google\\Chrome\\Application\\chrome.exe') : null,
-    'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
-    'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe'
-  ];
-  for (const c of candidates) {
-    try {
-      if (c && fs.existsSync(c)) return c;
-    } catch { }
-  }
-  return null;
+  return findChromiumBinary();
 }
 
 const running = new Map();
@@ -1494,6 +2000,35 @@ function cleanCliArg(val) {
   return val.replace(/[\x00-\x1f\x7f\r\n"]/g, '').trim();
 }
 
+function isPathContainedInRealRoot(targetPath, rootPath) {
+  try {
+    if (!targetPath || !rootPath || !fs.existsSync(rootPath)) return false;
+    const realRoot = fs.realpathSync(path.resolve(rootPath));
+    const rootPrefix = realRoot.endsWith(path.sep) ? realRoot : realRoot + path.sep;
+    const resolvedTarget = path.resolve(targetPath);
+    if (resolvedTarget.toLowerCase() === realRoot.toLowerCase()) return false;
+
+    // Walk segments from root to target: reject any symlink/junction along the chain
+    const rel = path.relative(path.resolve(rootPath), resolvedTarget);
+    if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return false;
+
+    let cur = path.resolve(rootPath);
+    const segments = rel.split(path.sep).filter(Boolean);
+    for (const seg of segments) {
+      cur = path.join(cur, seg);
+      if (fs.existsSync(cur)) {
+        const lst = fs.lstatSync(cur);
+        if (lst.isSymbolicLink()) return false;
+        const realCur = fs.realpathSync(cur);
+        if (!realCur.toLowerCase().startsWith(rootPrefix.toLowerCase())) return false;
+      }
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function isSafeDirToDelete(dir) {
   if (!dir || typeof dir !== 'string') return false;
   let resolved;
@@ -1511,9 +2046,14 @@ function isSafeDirToDelete(dir) {
     } catch {
       continue;
     }
-    if (resolved === resolvedRoot) return false;
+    if (resolved.toLowerCase() === resolvedRoot.toLowerCase()) return false;
     const prefix = resolvedRoot.endsWith(path.sep) ? resolvedRoot : resolvedRoot + path.sep;
-    if (resolved.toLowerCase().startsWith(prefix.toLowerCase())) return true;
+    if (resolved.toLowerCase().startsWith(prefix.toLowerCase())) {
+      if (fs.existsSync(resolvedRoot)) {
+        return isPathContainedInRealRoot(resolved, resolvedRoot);
+      }
+      return true;
+    }
   }
   return false;
 }
@@ -1546,19 +2086,104 @@ async function safeRmSessionDirAsync(dir, retries = 5, delay = 500) {
  * to the user's SOCKS5 or HTTP proxy. Handles RFC 1928/1929 username/password auth,
  * executes remote DNS resolution on the proxy (anti-DNS leak), and prevents browser auth prompts.
  */
-// Ports the local bridge is allowed to CONNECT to (web traffic only).
-const BRIDGE_ALLOWED_PORTS = new Set([80, 443, 8080, 8443]);
+// Ports & destinations the local bridge is allowed to tunnel to.
+const BRIDGE_ALLOWED_PORTS = new Set([
+  80, 443, 2052, 2053, 2082, 2083, 2086, 2087, 2095, 2096,
+  8000, 8008, 8080, 8081, 8443, 8880, 8888, 9443
+]);
+const BRIDGE_HANDSHAKE_TIMEOUT_MS = 15000;
+const BRIDGE_IDLE_TIMEOUT_MS = 300000;
 
 function isAllowedBridgePort(port) {
   return Number.isInteger(port) && BRIDGE_ALLOWED_PORTS.has(port);
 }
 
+function isBlockedIpv4(ip) {
+  const parts = String(ip || '').split('.').map(Number);
+  if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return true;
+  const [a, b, c] = parts;
+  if (a === 0) return true; // 0.0.0.0/8
+  if (a === 10) return true; // 10.0.0.0/8 RFC1918
+  if (a === 100 && b >= 64 && b <= 127) return true; // 100.64.0.0/10 CGNAT
+  if (a === 127) return true; // 127.0.0.0/8 Loopback
+  if (a === 169 && b === 254) return true; // 169.254.0.0/16 Link-local / Cloud metadata
+  if (a === 172 && b >= 16 && b <= 31) return true; // 172.16.0.0/12 RFC1918
+  if (a === 192 && b === 0 && c === 0) return true; // 192.0.0.0/24 IETF protocol assignments
+  if (a === 192 && b === 0 && c === 2) return true; // 192.0.2.0/24 TEST-NET-1
+  if (a === 192 && b === 168) return true; // 192.168.0.0/16 RFC1918
+  if (a === 198 && (b === 18 || b === 19)) return true; // 198.18.0.0/15 Benchmarking
+  if (a >= 224) return true; // Multicast & Reserved (224.0.0.0/4+)
+  return false;
+}
+
+function isBlockedDestinationHost(host) {
+  if (!host || typeof host !== 'string') return true;
+  const h = host.trim().replace(/^\[|\]$/g, '').replace(/\.+$/, '').toLowerCase();
+  if (!h || /[\r\n\x00-\x1f\s@]/.test(h)) return true;
+  if (h === 'localhost' || h.endsWith('.localhost') || h === '0.0.0.0' || h === '::' || h === '::1' || h === 'metadata' || h === 'metadata.google.internal') {
+    return true;
+  }
+  if (h.endsWith('.local') || h.endsWith('.internal') || h.endsWith('.arpa')) return true;
+  // Block non-canonical integer / hex / octal IPv4 representations (e.g. 2130706433, 0x7f000001, 0177.0.0.1)
+  if (/^\d+$/.test(h) || /^0x[0-9a-f]+$/i.test(h)) return true;
+  if (/^[0-9a-fx.]+$/i.test(h) && net.isIP(h) === 0 && h.split('.').every((seg) => /^(0[0-7]+|0x[0-9a-f]+|\d+)$/i.test(seg))) {
+    return true;
+  }
+  const ipKind = net.isIP(h);
+  if (ipKind === 4) {
+    return isBlockedIpv4(h);
+  }
+  if (ipKind === 6) {
+    if (h === '::' || h === '::1') return true;
+    // Dotted IPv4-mapped IPv6 (e.g. ::ffff:127.0.0.1 or ::ffff:169.254.169.254)
+    if (h.startsWith('::ffff:')) {
+      const rest = h.slice(7);
+      if (net.isIP(rest) === 4) return isBlockedIpv4(rest);
+      const hexParts = rest.split(':');
+      if (hexParts.length === 2 && /^[0-9a-f]{1,4}$/.test(hexParts[0]) && /^[0-9a-f]{1,4}$/.test(hexParts[1])) {
+        const hi = parseInt(hexParts[0], 16);
+        const lo = parseInt(hexParts[1], 16);
+        const mappedV4 = `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
+        return isBlockedIpv4(mappedV4);
+      }
+    }
+    const clean6 = h.split('%')[0];
+    if (/^(fc|fd|fe[89ab]|ff)/i.test(clean6)) return true; // ULA fc00::/7, Link-local fe80::/10, Multicast ff00::/8
+    if (/^(0{1,4}:){7}0{0,3}[01]$/.test(clean6)) return true;
+  }
+  return false;
+}
+
+function isAllowedBridgeTarget(host, port) {
+  return isAllowedBridgePort(port) && !isBlockedDestinationHost(host);
+}
+
+// Validate proxy bridge targets strictly with static SSRF checks (no local dns.lookup)
+// so DNS resolves exclusively on the remote proxy and ISP DNS sinkholes cannot block domains.
+function validateBridgeTargetAsync(host, port) {
+  return Promise.resolve(isAllowedBridgeTarget(host, port));
+}
+
+function parseConnectTarget(rawUrl) {
+  const str = String(rawUrl || '').trim();
+  if (!str || /[\r\n\x00-\x1f]/.test(str)) return null;
+  if (str.startsWith('[')) {
+    const endBracket = str.indexOf(']:');
+    if (endBracket === -1) return null;
+    const host = str.slice(1, endBracket);
+    const port = parseInt(str.slice(endBracket + 2), 10);
+    return { host, port, rawHostPort: `[${host}]:${port}` };
+  }
+  const lastColon = str.lastIndexOf(':');
+  if (lastColon === -1) return { host: str, port: 443, rawHostPort: `${str}:443` };
+  const host = str.slice(0, lastColon);
+  const port = parseInt(str.slice(lastColon + 1), 10);
+  return { host, port, rawHostPort: `${host}:${port}` };
+}
+
 function createProxyBridge(upstream) {
   return new Promise((resolve, reject) => {
-    // Per-launch random credential: only the Chromium instance we spawn knows
-    // it, so other local processes cannot relay through the user's upstream proxy.
     const bridgeToken = crypto.randomBytes(24).toString('base64');
-    const expectedAuth = 'Basic ' + Buffer.from('bridge:' + bridgeToken).toString('base64');
 
     // Track every socket so close() can tear down live tunnels too.
     const sockets = new Set();
@@ -1570,32 +2195,44 @@ function createProxyBridge(upstream) {
       s.on('error', untrack);
     };
 
-    const rejectUnauthorized = (socketOrRes) => {
-      try {
-        if (socketOrRes && typeof socketOrRes.writeHead === 'function') {
-          socketOrRes.writeHead(407, { 'Proxy-Authenticate': 'Basic realm="bridge"' });
-          socketOrRes.end();
-        } else if (socketOrRes && typeof socketOrRes.end === 'function') {
-          socketOrRes.write('HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm="bridge"\r\n\r\n');
-          socketOrRes.end();
-        }
-      } catch { }
-    };
-
     const server = http.createServer((req, res) => {
       track(req.socket);
       if (!req.socket || !isLocalAddress(req.socket.remoteAddress)) {
         if (req.socket) req.socket.destroy();
         return;
       }
-      if (req.headers['proxy-authorization'] !== expectedAuth) {
-        return rejectUnauthorized(res);
+      let parsed;
+      try {
+        parsed = new URL(req.url);
+      } catch {
+        if (!res.headersSent && !res.writableEnded) {
+          res.writeHead(400, { 'Content-Type': 'text/plain' });
+          res.end('Bad Request');
+        }
+        return;
       }
-      if (upstream.type === 'socks5') {
-        handleBridgeSocks5Http(req, res, upstream, track);
-      } else {
-        handleBridgeHttpDirect(req, res, upstream);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        if (!res.headersSent && !res.writableEnded) {
+          res.writeHead(403, { 'Content-Type': 'text/plain' });
+          res.end('Forbidden');
+        }
+        return;
       }
+      const targetPort = parseInt(parsed.port, 10) || (parsed.protocol === 'https:' ? 443 : 80);
+      validateBridgeTargetAsync(parsed.hostname, targetPort).then((allowed) => {
+        if (!allowed) {
+          if (!res.headersSent && !res.writableEnded) {
+            res.writeHead(403, { 'Content-Type': 'text/plain' });
+            res.end('Forbidden');
+          }
+          return;
+        }
+        if (upstream.type === 'socks5') {
+          handleBridgeSocks5Http(req, res, parsed, targetPort, upstream, track);
+        } else {
+          handleBridgeHttpDirect(req, res, upstream);
+        }
+      });
     });
 
     server.on('connect', (req, clientSocket, head) => {
@@ -1604,24 +2241,31 @@ function createProxyBridge(upstream) {
         if (clientSocket) clientSocket.destroy();
         return;
       }
-      if (req.headers['proxy-authorization'] !== expectedAuth) {
-        return rejectUnauthorized(clientSocket);
-      }
-      // Restrict tunnel destinations to web ports only
-      const colonIdx = (req.url || '').lastIndexOf(':');
-      const reqPort = colonIdx !== -1 ? parseInt(req.url.slice(colonIdx + 1), 10) : 443;
-      if (!isAllowedBridgePort(reqPort)) {
+      const target = parseConnectTarget(req.url);
+      if (!target) {
         try {
-          clientSocket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+          clientSocket.write('HTTP/1.1 400 Bad Request\r\n\r\n');
           clientSocket.end();
         } catch { }
         return;
       }
-      if (upstream.type === 'socks5') {
-        handleBridgeSocks5Connect(req, clientSocket, head, upstream, track);
-      } else {
-        handleBridgeHttpConnect(req, clientSocket, head, upstream, track);
-      }
+      validateBridgeTargetAsync(target.host, target.port).then((allowed) => {
+        if (!allowed) {
+          try {
+            if (!clientSocket.destroyed) {
+              clientSocket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+              clientSocket.end();
+            }
+          } catch { }
+          return;
+        }
+        if (clientSocket.destroyed) return;
+        if (upstream.type === 'socks5') {
+          handleBridgeSocks5Connect(target, clientSocket, head, upstream, track);
+        } else {
+          handleBridgeHttpConnect(target, clientSocket, head, upstream, track);
+        }
+      });
     });
 
     server.listen(0, '127.0.0.1', () => {
@@ -1644,154 +2288,262 @@ function createProxyBridge(upstream) {
   });
 }
 
-function connectBridgeSocks5Tunnel(upstream, targetHost, targetPort) {
-  return new Promise((resolve, reject) => {
-    const socket = net.connect(upstream.port, upstream.host, () => {
-      const hasAuth = !!(upstream.username && upstream.password);
-      socket.write(hasAuth ? Buffer.from([0x05, 0x01, 0x02]) : Buffer.from([0x05, 0x01, 0x00]));
-    });
-
-    socket.setTimeout(15000);
-    socket.on('timeout', () => {
-      socket.destroy();
-      reject(new Error('SOCKS5 connection timeout'));
-    });
-
-    let stage = 'greeting';
-
-    socket.on('data', function onData(chunk) {
-      try {
-        if (stage === 'greeting') {
-          if (chunk[0] !== 0x05) {
-            socket.destroy();
-            return reject(new Error('Invalid SOCKS5 version from upstream'));
-          }
-          if (chunk[1] === 0x02) {
-            stage = 'auth';
-            const u = Buffer.from(upstream.username || '', 'utf8');
-            const p = Buffer.from(upstream.password || '', 'utf8');
-            const authBuf = Buffer.concat([
-              Buffer.from([0x01, u.length]),
-              u,
-              Buffer.from([p.length]),
-              p
-            ]);
-            socket.write(authBuf);
-            return;
-          }
-          if (chunk[1] === 0xFF) {
-            socket.destroy();
-            return reject(new Error('SOCKS5 proxy rejected authentication'));
-          }
-          stage = 'connect';
-          sendBridgeSocks5Connect(socket, targetHost, targetPort);
-        } else if (stage === 'auth') {
-          if (chunk[1] !== 0x00) {
-            socket.destroy();
-            return reject(new Error('SOCKS5 username/password rejected'));
-          }
-          stage = 'connect';
-          sendBridgeSocks5Connect(socket, targetHost, targetPort);
-        } else if (stage === 'connect') {
-          if (chunk[1] !== 0x00) {
-            socket.destroy();
-            return reject(new Error('SOCKS5 connect error: ' + chunk[1]));
-          }
-          socket.removeListener('data', onData);
-          resolve(socket);
-        }
-      } catch (err) {
-        socket.destroy();
-        reject(err);
-      }
-    });
-
-    socket.on('error', reject);
-  });
+function ipv6ToBuffer(ip) {
+  const halves = ip.split('::');
+  const left = halves[0] ? halves[0].split(':').filter(Boolean) : [];
+  const right = halves.length > 1 && halves[1] ? halves[1].split(':').filter(Boolean) : [];
+  const missing = 8 - (left.length + right.length);
+  if (missing < 0) return null;
+  const full = [...left, ...new Array(missing).fill('0'), ...right];
+  if (full.length !== 8) return null;
+  const buf = Buffer.alloc(16);
+  for (let i = 0; i < 8; i++) {
+    const v = parseInt(full[i], 16);
+    if (Number.isNaN(v)) return null;
+    buf.writeUInt16BE(v, i * 2);
+  }
+  return buf;
 }
 
 function sendBridgeSocks5Connect(socket, host, port) {
-  const isIpv4 = /^(\d{1,3}\.){3}\d{1,3}$/.test(host);
-  if (isIpv4) {
-    const parts = host.split('.').map(Number);
+  const cleanHost = String(host || '').replace(/^\[|\]$/g, '');
+  const ipKind = net.isIP(cleanHost);
+  if (ipKind === 4) {
+    const parts = cleanHost.split('.').map(Number);
     socket.write(Buffer.concat([
       Buffer.from([0x05, 0x01, 0x00, 0x01, ...parts]),
       Buffer.from([(port >> 8) & 0xff, port & 0xff])
     ]));
-  } else {
-    const hostBuf = Buffer.from(host, 'utf8');
-    if (hostBuf.length > 255) {
-      socket.destroy();
-      return;
-    }
-    socket.write(Buffer.concat([
-      Buffer.from([0x05, 0x01, 0x00, 0x03, hostBuf.length]),
-      hostBuf,
-      Buffer.from([(port >> 8) & 0xff, port & 0xff])
-    ]));
+    return true;
   }
+  if (ipKind === 6) {
+    const ipBuf = ipv6ToBuffer(cleanHost);
+    if (ipBuf) {
+      socket.write(Buffer.concat([
+        Buffer.from([0x05, 0x01, 0x00, 0x04]),
+        ipBuf,
+        Buffer.from([(port >> 8) & 0xff, port & 0xff])
+      ]));
+      return true;
+    }
+  }
+  const hostBuf = Buffer.from(cleanHost, 'utf8');
+  if (!hostBuf.length || hostBuf.length > 255) {
+    socket.destroy();
+    return false;
+  }
+  socket.write(Buffer.concat([
+    Buffer.from([0x05, 0x01, 0x00, 0x03, hostBuf.length]),
+    hostBuf,
+    Buffer.from([(port >> 8) & 0xff, port & 0xff])
+  ]));
+  return true;
 }
 
-function handleBridgeSocks5Connect(req, clientSocket, head, upstream, track) {
-  let targetHost = req.url;
-  let targetPort = 443;
-  const lastColon = req.url.lastIndexOf(':');
-  if (lastColon !== -1) {
-    targetHost = req.url.slice(0, lastColon).replace(/^\[|\]$/g, '');
-    targetPort = parseInt(req.url.slice(lastColon + 1), 10) || 443;
-  }
+function connectBridgeSocks5Tunnel(upstream, targetHost, targetPort) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const fail = (err, sock) => {
+      if (settled) return;
+      settled = true;
+      try { if (sock) sock.destroy(); } catch { }
+      reject(err);
+    };
 
-  connectBridgeSocks5Tunnel(upstream, targetHost, targetPort)
+    const socket = net.connect(upstream.port, upstream.host, () => {
+      const hasAuth = !!(upstream.username || upstream.password);
+      socket.write(hasAuth ? Buffer.from([0x05, 0x02, 0x00, 0x02]) : Buffer.from([0x05, 0x01, 0x00]));
+    });
+
+    const onHandshakeTimeout = () => {
+      fail(new Error('SOCKS5 connection timeout'), socket);
+    };
+    socket.setTimeout(BRIDGE_HANDSHAKE_TIMEOUT_MS);
+    socket.on('timeout', onHandshakeTimeout);
+
+    let stage = 'greeting';
+    let buf = Buffer.alloc(0);
+
+    function onData(chunk) {
+      try {
+        buf = Buffer.concat([buf, chunk]);
+        if (buf.length > 8192) {
+          return fail(new Error('SOCKS5 handshake response too large'), socket);
+        }
+
+        if (stage === 'greeting') {
+          if (buf.length < 2) return;
+          const ver = buf[0];
+          const method = buf[1];
+          buf = buf.subarray(2);
+          if (ver !== 0x05) {
+            return fail(new Error('Invalid SOCKS5 version from upstream'), socket);
+          }
+          if (method === 0x02) {
+            const u = Buffer.from(upstream.username || '', 'utf8');
+            const p = Buffer.from(upstream.password || '', 'utf8');
+            if (u.length > 255 || p.length > 255) {
+              return fail(new Error('SOCKS5 credentials exceed 255 bytes'), socket);
+            }
+            stage = 'auth';
+            socket.write(Buffer.concat([
+              Buffer.from([0x01, u.length]),
+              u,
+              Buffer.from([p.length]),
+              p
+            ]));
+            if (buf.length === 0) return;
+          } else if (method === 0xFF) {
+            return fail(new Error('SOCKS5 proxy rejected authentication'), socket);
+          } else if (method === 0x00) {
+            stage = 'connect';
+            if (!sendBridgeSocks5Connect(socket, targetHost, targetPort)) {
+              return fail(new Error('Invalid SOCKS5 target host'), socket);
+            }
+            if (buf.length === 0) return;
+          } else {
+            return fail(new Error('Unsupported SOCKS5 auth method: ' + method), socket);
+          }
+        }
+
+        if (stage === 'auth') {
+          if (buf.length < 2) return;
+          const status = buf[1];
+          buf = buf.subarray(2);
+          if (status !== 0x00) {
+            return fail(new Error('SOCKS5 username/password rejected'), socket);
+          }
+          stage = 'connect';
+          if (!sendBridgeSocks5Connect(socket, targetHost, targetPort)) {
+            return fail(new Error('Invalid SOCKS5 target host'), socket);
+          }
+          if (buf.length === 0) return;
+        }
+
+        if (stage === 'connect') {
+          if (buf.length < 4) return;
+          if (buf[0] !== 0x05) {
+            return fail(new Error('Invalid SOCKS5 connect reply version'), socket);
+          }
+          if (buf[1] !== 0x00) {
+            return fail(new Error('SOCKS5 connect error: ' + buf[1]), socket);
+          }
+          const atyp = buf[3];
+          let replyLen = 0;
+          if (atyp === 0x01) replyLen = 10;
+          else if (atyp === 0x04) replyLen = 22;
+          else if (atyp === 0x03) {
+            if (buf.length < 5) return;
+            replyLen = 4 + 1 + buf[4] + 2;
+          } else {
+            return fail(new Error('Invalid SOCKS5 ATYP: ' + atyp), socket);
+          }
+          if (buf.length < replyLen) return;
+
+          const extra = buf.subarray(replyLen);
+          buf = Buffer.alloc(0);
+
+          socket.removeListener('data', onData);
+          socket.removeListener('timeout', onHandshakeTimeout);
+          socket.setTimeout(BRIDGE_IDLE_TIMEOUT_MS);
+          socket.on('timeout', () => { try { socket.destroy(); } catch { } });
+          if (extra.length > 0) {
+            socket.unshift(extra);
+          }
+          settled = true;
+          resolve(socket);
+        }
+      } catch (err) {
+        fail(err, socket);
+      }
+    }
+
+    socket.on('data', onData);
+    socket.on('error', (err) => fail(err, socket));
+    socket.on('close', () => {
+      if (!settled) fail(new Error('SOCKS5 connection closed during handshake'), socket);
+    });
+  });
+}
+
+function handleBridgeSocks5Connect(target, clientSocket, head, upstream, track) {
+  connectBridgeSocks5Tunnel(upstream, target.host, target.port)
     .then((tunnelSocket) => {
       if (track) track(tunnelSocket);
+      if (clientSocket.destroyed) {
+        tunnelSocket.destroy();
+        return;
+      }
       clientSocket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
       if (head && head.length) tunnelSocket.write(head);
       tunnelSocket.pipe(clientSocket);
       clientSocket.pipe(tunnelSocket);
-      tunnelSocket.on('error', () => clientSocket.destroy());
-      clientSocket.on('error', () => tunnelSocket.destroy());
+      tunnelSocket.on('error', () => { try { clientSocket.destroy(); } catch { } });
+      clientSocket.on('error', () => { try { tunnelSocket.destroy(); } catch { } });
     })
     .catch(() => {
-      clientSocket.write('HTTP/1.1 502 Bad Gateway\r\n\r\n');
-      clientSocket.end();
+      try {
+        if (!clientSocket.destroyed) {
+          clientSocket.write('HTTP/1.1 502 Bad Gateway\r\n\r\n');
+          clientSocket.end();
+        }
+      } catch { }
     });
 }
 
-function handleBridgeSocks5Http(req, res, upstream, track) {
-  try {
-    const parsed = new URL(req.url);
-    const targetHost = parsed.hostname;
-    const targetPort = parseInt(parsed.port, 10) || 80;
-
-    connectBridgeSocks5Tunnel(upstream, targetHost, targetPort)
-      .then((tunnelSocket) => {
-        if (track) track(tunnelSocket);
-        tunnelSocket.write(`${req.method} ${parsed.pathname}${parsed.search} HTTP/1.1\r\n`);
-        for (const h in req.headers) {
-          if (!/^proxy-/i.test(h)) {
-            tunnelSocket.write(`${h}: ${req.headers[h]}\r\n`);
-          }
-        }
-        tunnelSocket.write('\r\n');
-        req.pipe(tunnelSocket);
-        tunnelSocket.pipe(res);
-        tunnelSocket.on('error', () => res.destroy());
-      })
-      .catch(() => {
-        res.writeHead(502, { 'Content-Type': 'text/plain' });
-        res.end('Bad Gateway');
-      });
-  } catch {
-    res.writeHead(400, { 'Content-Type': 'text/plain' });
-    res.end('Bad Request');
+function writeSanitizedUpstreamHeaders(tunnelSocket, req) {
+  if (Array.isArray(req.rawHeaders) && req.rawHeaders.length >= 2) {
+    for (let i = 0; i < req.rawHeaders.length - 1; i += 2) {
+      const k = String(req.rawHeaders[i] || '').replace(/[\r\n]/g, '');
+      const v = String(req.rawHeaders[i + 1] || '').replace(/[\r\n]/g, '');
+      if (k && !/^proxy-/i.test(k)) {
+        tunnelSocket.write(`${k}: ${v}\r\n`);
+      }
+    }
+    return;
+  }
+  for (const h in req.headers) {
+    if (/^proxy-/i.test(h)) continue;
+    const val = req.headers[h];
+    if (Array.isArray(val)) {
+      for (const item of val) {
+        tunnelSocket.write(`${h}: ${String(item).replace(/[\r\n]/g, '')}\r\n`);
+      }
+    } else if (val !== undefined) {
+      tunnelSocket.write(`${h}: ${String(val).replace(/[\r\n]/g, '')}\r\n`);
+    }
   }
 }
 
-function handleBridgeHttpConnect(req, clientSocket, head, upstream, track) {
+function handleBridgeSocks5Http(req, res, parsed, targetPort, upstream, track) {
+  connectBridgeSocks5Tunnel(upstream, parsed.hostname, targetPort)
+    .then((tunnelSocket) => {
+      if (track) track(tunnelSocket);
+      const reqPath = (parsed.pathname || '/') + (parsed.search || '');
+      tunnelSocket.write(`${req.method} ${reqPath} HTTP/1.1\r\n`);
+      writeSanitizedUpstreamHeaders(tunnelSocket, req);
+      tunnelSocket.write('\r\n');
+      req.pipe(tunnelSocket);
+      tunnelSocket.pipe(res);
+      tunnelSocket.on('error', () => { try { res.destroy(); } catch { } });
+      res.on('error', () => { try { tunnelSocket.destroy(); } catch { } });
+    })
+    .catch(() => {
+      if (!res.headersSent && !res.writableEnded) {
+        res.writeHead(502, { 'Content-Type': 'text/plain' });
+        res.end('Bad Gateway');
+      } else {
+        try { res.destroy(); } catch { }
+      }
+    });
+}
+
+function handleBridgeHttpConnect(target, clientSocket, head, upstream, track) {
+  let established = false;
   const upstreamSocket = net.connect(upstream.port, upstream.host, () => {
-    let connectReq = `CONNECT ${req.url} HTTP/1.1\r\nHost: ${req.url}\r\n`;
-    if (upstream.username && upstream.password) {
-      const auth = Buffer.from(`${upstream.username}:${upstream.password}`).toString('base64');
+    let connectReq = `CONNECT ${target.rawHostPort} HTTP/1.1\r\nHost: ${target.rawHostPort}\r\n`;
+    if (upstream.username || upstream.password) {
+      const auth = Buffer.from(`${upstream.username || ''}:${upstream.password || ''}`).toString('base64');
       connectReq += `Proxy-Authorization: Basic ${auth}\r\n`;
     }
     connectReq += 'Proxy-Connection: Keep-Alive\r\n\r\n';
@@ -1799,38 +2551,83 @@ function handleBridgeHttpConnect(req, clientSocket, head, upstream, track) {
   });
   if (track) track(upstreamSocket);
 
-  upstreamSocket.setTimeout(15000);
-  upstreamSocket.on('timeout', () => {
-    try { upstreamSocket.destroy(); } catch (_) { }
-    try { clientSocket.destroy(); } catch (_) { }
-  });
+  const onHandshakeTimeout = () => {
+    try { upstreamSocket.destroy(); } catch { }
+    try { clientSocket.destroy(); } catch { }
+  };
+  upstreamSocket.setTimeout(BRIDGE_HANDSHAKE_TIMEOUT_MS);
+  upstreamSocket.on('timeout', onHandshakeTimeout);
 
-  upstreamSocket.once('data', (chunk) => {
-    const statusLine = chunk.toString('utf8', 0, Math.min(chunk.length, 256)).split('\r\n')[0] || '';
-    // Strict status-line parse: only a real 2xx CONNECT response establishes the tunnel
+  let headerBuf = Buffer.alloc(0);
+  function onUpstreamData(chunk) {
+    headerBuf = Buffer.concat([headerBuf, chunk]);
+    const headerEnd = headerBuf.indexOf('\r\n\r\n');
+    if (headerEnd === -1) {
+      if (headerBuf.length > 16384) {
+        upstreamSocket.removeListener('data', onUpstreamData);
+        try {
+          if (!clientSocket.destroyed) {
+            clientSocket.write('HTTP/1.1 502 Bad Gateway\r\n\r\n');
+            clientSocket.end();
+          }
+        } catch { }
+        upstreamSocket.destroy();
+      }
+      return;
+    }
+
+    upstreamSocket.removeListener('data', onUpstreamData);
+    upstreamSocket.removeListener('timeout', onHandshakeTimeout);
+
+    const headerStr = headerBuf.subarray(0, headerEnd).toString('utf8');
+    const statusLine = headerStr.split('\r\n')[0] || '';
+    const extra = headerBuf.subarray(headerEnd + 4);
+
     if (/^HTTP\/\d(?:\.\d)? 2\d\d(?: |$)/.test(statusLine)) {
+      established = true;
+      upstreamSocket.setTimeout(BRIDGE_IDLE_TIMEOUT_MS);
+      upstreamSocket.on('timeout', () => { try { upstreamSocket.destroy(); } catch { } });
+      if (clientSocket.destroyed) {
+        upstreamSocket.destroy();
+        return;
+      }
       clientSocket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
       if (head && head.length) upstreamSocket.write(head);
+      if (extra.length > 0) clientSocket.write(extra);
       upstreamSocket.pipe(clientSocket);
       clientSocket.pipe(upstreamSocket);
     } else {
-      clientSocket.write('HTTP/1.1 502 Bad Gateway\r\n\r\n');
-      clientSocket.end();
+      try {
+        if (!clientSocket.destroyed) {
+          clientSocket.write('HTTP/1.1 502 Bad Gateway\r\n\r\n');
+          clientSocket.end();
+        }
+      } catch { }
       upstreamSocket.destroy();
     }
-  });
+  }
 
-  upstreamSocket.on('error', () => clientSocket.destroy());
-  clientSocket.on('error', () => upstreamSocket.destroy());
+  upstreamSocket.on('data', onUpstreamData);
+  upstreamSocket.on('error', () => {
+    if (!established && !clientSocket.destroyed) {
+      try {
+        clientSocket.write('HTTP/1.1 502 Bad Gateway\r\n\r\n');
+        clientSocket.end();
+      } catch { }
+    } else {
+      try { clientSocket.destroy(); } catch { }
+    }
+  });
+  clientSocket.on('error', () => { try { upstreamSocket.destroy(); } catch { } });
 }
 
 function handleBridgeHttpDirect(req, res, upstream) {
   const headers = Object.assign({}, req.headers);
-  // Never forward the local bridge credential to the upstream proxy
   delete headers['proxy-authorization'];
   delete headers['Proxy-Authorization'];
-  if (upstream.username && upstream.password) {
-    headers['Proxy-Authorization'] = 'Basic ' + Buffer.from(`${upstream.username}:${upstream.password}`).toString('base64');
+  delete headers['proxy-connection'];
+  if (upstream.username || upstream.password) {
+    headers['Proxy-Authorization'] = 'Basic ' + Buffer.from(`${upstream.username || ''}:${upstream.password || ''}`).toString('base64');
   }
 
   const opt = {
@@ -1839,26 +2636,41 @@ function handleBridgeHttpDirect(req, res, upstream) {
     path: req.url,
     method: req.method,
     headers: headers,
-    timeout: 15000
+    timeout: 30000
   };
 
   const proxyReq = http.request(opt, (proxyRes) => {
-    res.writeHead(proxyRes.statusCode, proxyRes.headers);
+    if (!res.headersSent && !res.writableEnded) {
+      res.writeHead(proxyRes.statusCode, proxyRes.headers);
+    }
     proxyRes.pipe(res);
   });
 
   proxyReq.on('timeout', () => {
-    try { proxyReq.destroy(); } catch (_) { }
-    try {
-      res.writeHead(504, { 'Content-Type': 'text/plain' });
-      res.end('Gateway Timeout');
-    } catch (_) { }
+    try { proxyReq.destroy(); } catch { }
+    if (!res.headersSent && !res.writableEnded) {
+      try {
+        res.writeHead(504, { 'Content-Type': 'text/plain' });
+        res.end('Gateway Timeout');
+      } catch { }
+    } else {
+      try { res.destroy(); } catch { }
+    }
   });
 
   proxyReq.on('error', () => {
-    res.writeHead(502, { 'Content-Type': 'text/plain' });
-    res.end('Bad Gateway');
+    if (!res.headersSent && !res.writableEnded) {
+      try {
+        res.writeHead(502, { 'Content-Type': 'text/plain' });
+        res.end('Bad Gateway');
+      } catch { }
+    } else {
+      try { res.destroy(); } catch { }
+    }
   });
+
+  req.on('aborted', () => { try { proxyReq.destroy(); } catch { } });
+  res.on('close', () => { if (!res.writableEnded) try { proxyReq.destroy(); } catch { } });
 
   req.pipe(proxyReq);
 }
@@ -1877,14 +2689,27 @@ function cleanupLaunch(token) {
 }
 
 async function launchProfile(profile) {
-  const systemBrowser = findGoogleCapableBrowser();
-  if (!fs.existsSync(CHROMIUM_EXE) && !systemBrowser) return { ok: false, error: 'NO_BROWSER' };
+  const browsers = discoverBrowsers();
+  const chosenEngine = browsers[0] || null;
+  if (!chosenEngine) return { ok: false, error: 'NO_BROWSER' };
   if (!profile || typeof profile !== 'object') return { ok: false, error: 'INVALID_PROFILE' };
   if (!isValidProfileId(profile.id)) return { ok: false, error: 'INVALID_ID' };
   // Prevent concurrent launches of the same profile: two Chromium instances
   // sharing one --user-data-dir corrupt the profile's databases.
   if (runningSnapshot().counts[profile.id] > 0) return { ok: false, error: 'ALREADY_RUNNING' };
-  const bin = systemBrowser || CHROMIUM_EXE;
+  const bin = chosenEngine.path;
+  const jozmozIcon = resolveJozmozIconPath();
+  if (!chosenEngine.isBrave) {
+    applyIconToChromiumExe(bin);
+  }
+  const engineInfo = {
+    major: chosenEngine.majorVersion,
+    full: chosenEngine.fullVersion,
+    kind: 'chromium',
+    name: 'jozmoz',
+    path: chosenEngine.path,
+    isBrave: !!chosenEngine.isBrave
+  };
 
   const isPersistent = profile.saveData !== false;
   const token = crypto.randomUUID();
@@ -1898,33 +2723,40 @@ async function launchProfile(profile) {
     return { ok: false, error: String((err && err.message) || err) };
   }
 
-  const fp = profile.fingerprint || generateSmartFingerprint();
-  const resolvedTz = (fp.timezone && fp.timezone !== 'system') ? fp.timezone : 'Europe/Istanbul';
+  const fp = cleanFingerprint(profile.fingerprint || generateSmartFingerprint());
+  const resolvedTz = (fp.timezone && fp.timezone !== 'system') ? fp.timezone : 'America/New_York';
+
+  let langList = ['en-US', 'en'];
+  if (fp.language) {
+    if (fp.language.startsWith('tr')) langList = ['tr-TR', 'tr', 'en-US', 'en'];
+    else if (fp.language.startsWith('fa')) langList = ['fa-IR', 'fa', 'en-US', 'en'];
+    else if (fp.language.startsWith('de')) langList = ['de-DE', 'de', 'en-US', 'en'];
+    else if (fp.language.startsWith('fr')) langList = ['fr-FR', 'fr', 'en-US', 'en'];
+    else if (fp.language.startsWith('ru')) langList = ['ru-RU', 'ru', 'en-US', 'en'];
+    else if (fp.language.startsWith('ar')) langList = ['ar-AE', 'ar', 'en-US', 'en'];
+  }
+
+  const isMac = fp.os === 'mac' || fp.platform === 'MacIntel';
+  const isLinux = fp.os === 'linux' || fp.platform === 'Linux x86_64';
+  const isWin10 = fp.os === 'windows10';
+  const isCrossPlatform = isMac || isLinux;
 
   // Create isolated stealth extension inside the session folder
   const extDir = path.join(dir, 'stealth-ext');
   try {
     fs.mkdirSync(extDir, { recursive: true });
 
-    // Copy application icon to extension folder
-    const appIconCandidates = [
+    const appIconSrc = jozmozIcon || [
+      path.join(__dirname, 'jozmoz.ico'),
       path.join(__dirname, 'assets', 'icon.ico'),
       path.join(__dirname, 'build', 'icon.ico'),
-      path.join(__dirname, 'jozmoz.ico'),
       path.join(__dirname, 'assets', 'icon.png')
-    ];
-    const appIconSrc = appIconCandidates.find(p => fs.existsSync(p));
+    ].find(p => fs.existsSync(p));
     if (appIconSrc) {
       try { fs.copyFileSync(appIconSrc, path.join(extDir, 'icon.ico')); } catch (_) { }
     }
 
-    const isMac = fp.os === 'mac' || fp.platform === 'MacIntel';
-    const isLinux = fp.os === 'linux' || fp.platform === 'Linux x86_64';
-    const isWin10 = fp.os === 'windows10';
     const osPlatform = isMac ? 'macOS' : (isLinux ? 'Linux' : 'Windows');
-    const osVersion = isMac ? '14.5.0' : (isLinux ? '6.8.0' : (isWin10 ? '10.0.0' : '15.0.0'));
-    const isArm = isMac && (fp.webglVendor && fp.webglVendor.includes('Apple'));
-    const arch = isArm ? 'arm' : 'x86';
     const osLabel = isMac ? 'macOS Sonoma (14.5)' : (isLinux ? 'Linux (Ubuntu 24.04)' : (isWin10 ? 'Windows 10 (Build 19045)' : 'Windows 11 (Build 22631)'));
 
     const gridSpecs = `
@@ -1950,7 +2782,7 @@ async function launchProfile(profile) {
 <html lang="en" dir="ltr">
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; script-src 'self' 'unsafe-inline'; font-src 'self'; form-action 'self' https:;">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; script-src 'self'; font-src 'self'; form-action 'self' https:;">
   <title>${escapeHtml(profile.name || 'Private Browser')} - Start Page</title>
   <link rel="icon" type="image/x-icon" href="icon.ico">
   <style>
@@ -2016,7 +2848,6 @@ async function launchProfile(profile) {
       border-radius: 12px; font-weight: 600; cursor: pointer; transition: background 0.2s;
     }
     .search-box button:hover { background: #0369a1; }
-    
     .section-title {
       font-size: 13px; font-weight: 700; color: #94a3b8; text-align: left;
       margin: 20px 0 10px; display: flex; align-items: center; gap: 6px;
@@ -2048,7 +2879,6 @@ async function launchProfile(profile) {
       transform: translateY(-2px);
     }
     .shortcut-icon { font-size: 20px; margin-bottom: 6px; }
-
     .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; text-align: left; }
     .spec-item {
       background: rgba(15, 23, 42, 0.55); padding: 10px 14px; border-radius: 10px;
@@ -2059,7 +2889,7 @@ async function launchProfile(profile) {
   </style>
   <script src="stealth.js"></script>
 </head>
-<body>
+<body data-tz="${escapeHtml(resolvedTz)}">
   <div class="container">
     <div style="display:flex;align-items:center;justify-content:center;gap:12px;margin-bottom:14px;">
       <img src="icon.ico" alt="Logo" style="width:42px;height:42px;border-radius:10px;object-fit:contain;">
@@ -2070,20 +2900,20 @@ async function launchProfile(profile) {
       <span class="badge badge-mode">${isPersistent ? '💾 Persistent Storage' : '⚡ Incognito (Ephemeral)'}</span>
     </div>
     <p class="subtitle">Isolated fingerprint, network tunnel, and anti-detect spoofing active.</p>
-    <form class="search-box" onsubmit="event.preventDefault(); const q = document.getElementById('searchInp').value.trim(); if(q) location.href = (/^https?:\\/\\//i.test(q) ? q : 'https://duckduckgo.com/?q=' + encodeURIComponent(q));">
+    <form id="searchForm" class="search-box">
       <input id="searchInp" type="text" placeholder="Search the web or enter URL..." autofocus>
       <button type="submit">Go</button>
     </form>
-    
+
     <div class="section-title">🚀 Quick Shortcuts:</div>
     <div class="shortcuts-grid">
-      <a class="shortcut-card" href="https://www.google.com"><span class="shortcut-icon">🔍</span>Google</a>
-      <a class="shortcut-card" href="https://youtube.com"><span class="shortcut-icon">🎥</span>YouTube</a>
-      <a class="shortcut-card" href="https://wikipedia.org"><span class="shortcut-icon">📚</span>Wikipedia</a>
-      <a class="shortcut-card" href="https://web.telegram.org"><span class="shortcut-icon">✈️</span>Telegram Web</a>
-      <a class="shortcut-card" href="https://chatgpt.com"><span class="shortcut-icon">🤖</span>ChatGPT</a>
-      <a class="shortcut-card" href="https://mail.google.com"><span class="shortcut-icon">✉️</span>Gmail</a>
-      <a class="shortcut-card" href="https://github.com"><span class="shortcut-icon">🐙</span>GitHub</a>
+      <a class="shortcut-card" href="https://www.google.com" rel="noreferrer noopener"><span class="shortcut-icon">🔍</span>Google</a>
+      <a class="shortcut-card" href="https://accounts.google.com" rel="noreferrer noopener"><span class="shortcut-icon">🔐</span>Google Sign-In</a>
+      <a class="shortcut-card" href="https://mail.google.com" rel="noreferrer noopener"><span class="shortcut-icon">✉️</span>Gmail</a>
+      <a class="shortcut-card" href="https://youtube.com" rel="noreferrer noopener"><span class="shortcut-icon">🎥</span>YouTube</a>
+      <a class="shortcut-card" href="https://web.telegram.org" rel="noreferrer noopener"><span class="shortcut-icon">✈️</span>Telegram Web</a>
+      <a class="shortcut-card" href="https://chatgpt.com" rel="noreferrer noopener"><span class="shortcut-icon">🤖</span>ChatGPT</a>
+      <a class="shortcut-card" href="https://github.com" rel="noreferrer noopener"><span class="shortcut-icon">🐙</span>GitHub</a>
     </div>
 
     <div class="section-title">💻 Emulated Hardware & Fingerprint Specs:</div>
@@ -2091,87 +2921,230 @@ async function launchProfile(profile) {
       ${gridSpecs}
     </div>
   </div>
-  <script>
-    function updateLiveClock() {
-      try {
-        const el = document.getElementById('specClock');
-        if (el) {
-          const d = new Date();
-          el.textContent = d.toLocaleTimeString('en-US') + ' • ' + ${JSON.stringify(resolvedTz)};
-        }
-      } catch(e) {}
-    }
-    updateLiveClock();
-    setInterval(updateLiveClock, 1000);
-  </script>
+  <script src="newtab.js"></script>
 </body>
 </html>`;
 
-    fs.writeFileSync(path.join(extDir, 'newtab.html'), newtabHtml, 'utf8');
+    const newtabJs = `document.addEventListener('DOMContentLoaded', function () {
+  var form = document.getElementById('searchForm');
+  var inp = document.getElementById('searchInp');
+  if (form && inp) {
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var q = inp.value.trim();
+      if (!q) return;
+      if (/^https?:\\/\\//i.test(q)) {
+        location.href = q;
+      } else if (/^[a-zA-Z0-9-]+\\.[a-zA-Z]{2,}(?:\\/|$)/.test(q)) {
+        location.href = 'https://' + q;
+      } else {
+        location.href = 'https://www.google.com/search?q=' + encodeURIComponent(q);
+      }
+    });
+  }
+  var clockEl = document.getElementById('specClock');
+  var tz = document.body ? (document.body.getAttribute('data-tz') || '') : '';
+  function updateLiveClock() {
+    try {
+      if (clockEl) {
+        var d = new Date();
+        clockEl.textContent = d.toLocaleTimeString('en-US') + (tz ? (' • ' + tz) : '');
+      }
+    } catch (_) {}
+  }
+  updateLiveClock();
+  setInterval(updateLiveClock, 1000);
+});
+`;
 
-    const rulesContent = JSON.stringify([
+    fs.writeFileSync(path.join(extDir, 'newtab.html'), newtabHtml, 'utf8');
+    fs.writeFileSync(path.join(extDir, 'newtab.js'), newtabJs, 'utf8');
+
+    const captchaSafe = fp.captchaSafe !== false;
+    const captchaExcludeMatches = [
+      'https://challenges.cloudflare.com/*',
+      'https://*.challenges.cloudflare.com/*',
+      'https://hcaptcha.com/*',
+      'https://*.hcaptcha.com/*',
+      'https://newassets.hcaptcha.com/*',
+      'https://www.google.com/recaptcha/*',
+      'https://www.recaptcha.net/*'
+    ];
+    const captchaExcludedDomains = ['challenges.cloudflare.com', 'hcaptcha.com', 'recaptcha.net'];
+    const contentScriptEntry = {
+      matches: ['<all_urls>'],
+      js: ['stealth.js'],
+      run_at: 'document_start',
+      world: 'MAIN',
+      all_frames: true,
+      match_about_blank: true,
+      match_origin_as_fallback: true
+    };
+    if (captchaSafe && !isCrossPlatform) {
+      contentScriptEntry.exclude_matches = captchaExcludeMatches;
+    }
+
+    const manifestObj = {
+      manifest_version: 3,
+      name: 'System Web Helper',
+      version: '2.0.0',
+      icons: {
+        '16': 'icon.ico',
+        '48': 'icon.ico',
+        '128': 'icon.ico'
+      },
+      chrome_url_overrides: {
+        newtab: 'newtab.html'
+      },
+      content_scripts: [contentScriptEntry]
+    };
+
+    // Set Google Chrome brands & harmonized Client Hints over HTTPS so unbranded
+    // Chromium never advertises "Chromium"-only brands or mismatched OS/version hints.
+    const rulesPath = path.join(extDir, 'rules.json');
+    const brandData = buildChromeBrands(engineInfo.major, engineInfo.full);
+    const osVersion = isMac ? '14.5.0' : (isLinux ? '6.8.0' : (isWin10 ? '10.0.0' : '15.0.0'));
+    const isArm = isMac && (fp.webglVendor && fp.webglVendor.includes('Apple'));
+    const architecture = isArm ? 'arm' : 'x86';
+    manifestObj.permissions = ['declarativeNetRequest'];
+    manifestObj.declarative_net_request = {
+      rule_resources: [
+        {
+          id: 'ruleset_1',
+          enabled: true,
+          path: 'rules.json'
+        }
+      ]
+    };
+    const validResourceTypes = [
+      'main_frame', 'sub_frame', 'stylesheet', 'script', 'image',
+      'font', 'xmlhttprequest', 'ping', 'media', 'websocket', 'other'
+    ];
+    const rule1Condition = {
+      urlFilter: 'https://*/*',
+      resourceTypes: validResourceTypes
+    };
+    if (captchaSafe && !isCrossPlatform) {
+      rule1Condition.excludedRequestDomains = captchaExcludedDomains;
+    }
+    const headerRules = [
       {
         id: 1,
         priority: 1,
         action: {
           type: 'modifyHeaders',
           requestHeaders: [
-            { header: 'sec-ch-ua-platform', operation: 'set', value: `"${osPlatform}"` },
+            { header: 'sec-ch-ua', operation: 'set', value: brandData.brandsHeader },
+            { header: 'sec-ch-ua-mobile', operation: 'set', value: '?0' },
+            { header: 'sec-ch-ua-platform', operation: 'set', value: `"${osPlatform}"` }
+          ]
+        },
+        condition: rule1Condition
+      }
+    ];
+    if (isCrossPlatform || isWin10) {
+      const rule2Condition = {
+        urlFilter: 'https://*/*',
+        resourceTypes: validResourceTypes
+      };
+      if (captchaSafe) {
+        rule2Condition.excludedRequestDomains = isCrossPlatform
+          ? ['challenges.cloudflare.com']
+          : captchaExcludedDomains;
+      }
+      headerRules.push({
+        id: 2,
+        priority: 1,
+        action: {
+          type: 'modifyHeaders',
+          requestHeaders: [
             { header: 'sec-ch-ua-platform-version', operation: 'set', value: `"${osVersion}"` },
-            { header: 'sec-ch-ua-arch', operation: 'set', value: `"${arch}"` },
+            { header: 'sec-ch-ua-full-version-list', operation: 'set', value: brandData.fullVersionListHeader },
+            { header: 'sec-ch-ua-arch', operation: 'set', value: `"${architecture}"` },
             { header: 'sec-ch-ua-bitness', operation: 'set', value: '"64"' },
-            { header: 'sec-ch-ua-model', operation: 'set', value: '""' }
+            { header: 'sec-ch-ua-model', operation: 'set', value: '""' },
+            { header: 'sec-ch-ua-wow64', operation: 'set', value: '?0' }
+          ]
+        },
+        condition: rule2Condition
+      });
+    } else {
+      headerRules.push({
+        id: 2,
+        priority: 1,
+        action: {
+          type: 'modifyHeaders',
+          requestHeaders: [
+            { header: 'sec-ch-ua-full-version-list', operation: 'set', value: brandData.fullVersionListHeader }
           ]
         },
         condition: {
-          urlFilter: '*',
-          resourceTypes: ['main_frame', 'sub_frame', 'stylesheet', 'script', 'image', 'font', 'object', 'xmlhttprequest', 'ping', 'csp_report', 'media', 'websocket', 'other']
+          requestDomains: ['google.com', 'youtube.com'],
+          resourceTypes: validResourceTypes
         }
-      }
-    ], null, 2);
-    fs.writeFileSync(path.join(extDir, 'rules.json'), rulesContent, 'utf8');
+      });
+    }
+    fs.writeFileSync(rulesPath, JSON.stringify(headerRules, null, 2), 'utf8');
 
-    const manifestContent = JSON.stringify({
-      manifest_version: 3,
-      name: 'Private Browser Core',
-      version: '2.0.0',
-      permissions: ['declarativeNetRequest'],
-      declarative_net_request: {
-        rule_resources: [
-          {
-            id: 'ruleset_1',
-            enabled: true,
-            path: 'rules.json'
-          }
-        ]
-      },
-      icons: {
-        "16": "icon.ico",
-        "48": "icon.ico",
-        "128": "icon.ico"
-      },
-      action: {
-        default_icon: "icon.ico"
-      },
-      chrome_url_overrides: {
-        newtab: 'newtab.html'
-      },
-      content_scripts: [
-        {
-          matches: ['<all_urls>'],
-          js: ['stealth.js'],
-          run_at: 'document_start',
-          world: 'MAIN',
-          all_frames: true,
-          match_about_blank: true
+    // Stage pending imported cookies for MV3 hydration if present
+    const pendingCookiesFile = path.join(dir, 'cookies.pending.json');
+    if (isPersistent && fs.existsSync(pendingCookiesFile)) {
+      try {
+        const pendingCookies = JSON.parse(fs.readFileSync(pendingCookiesFile, 'utf8'));
+        if (Array.isArray(pendingCookies) && pendingCookies.length > 0) {
+          manifestObj.permissions.push('cookies');
+          manifestObj.host_permissions = ['<all_urls>'];
+          manifestObj.background = { service_worker: 'background.js' };
+          fs.writeFileSync(path.join(extDir, 'staged-cookies.json'), JSON.stringify(pendingCookies), 'utf8');
+          const bgJs = `'use strict';
+async function applyStagedCookies() {
+  try {
+    const resp = await fetch(chrome.runtime.getURL('staged-cookies.json'));
+    const cookies = await resp.json();
+    if (!Array.isArray(cookies)) return;
+    for (const c of cookies) {
+      try {
+        const domain = String(c.domain || '').replace(/^\\./, '');
+        if (!domain || !c.name) continue;
+        const scheme = c.secure ? 'https://' : 'http://';
+        const url = scheme + domain + (c.path || '/');
+        const details = {
+          url,
+          name: String(c.name),
+          value: String(c.value || ''),
+          path: String(c.path || '/'),
+          secure: Boolean(c.secure),
+          httpOnly: Boolean(c.httpOnly)
+        };
+        if (String(c.domain || '').startsWith('.')) details.domain = String(c.domain);
+        if (typeof c.expirationDate === 'number' && c.expirationDate > 0) details.expirationDate = c.expirationDate;
+        if (c.sameSite && ['no_restriction', 'lax', 'strict'].includes(c.sameSite)) details.sameSite = c.sameSite;
+        await chrome.cookies.set(details);
+      } catch (_) {}
+    }
+  } catch (_) {}
+}
+chrome.runtime.onStartup.addListener(applyStagedCookies);
+chrome.runtime.onInstalled.addListener(applyStagedCookies);
+`;
+          fs.writeFileSync(path.join(extDir, 'background.js'), bgJs, 'utf8');
+          try { fs.rmSync(pendingCookiesFile, { force: true }); } catch (_) { }
         }
-      ]
-    }, null, 2);
-    fs.writeFileSync(path.join(extDir, 'manifest.json'), manifestContent, 'utf8');
-    fs.writeFileSync(path.join(extDir, 'stealth.js'), buildStealthScript(fp), 'utf8');
+      } catch (_) { }
+    } else {
+      try { fs.rmSync(path.join(extDir, 'staged-cookies.json'), { force: true }); } catch (_) { }
+      try { fs.rmSync(path.join(extDir, 'background.js'), { force: true }); } catch (_) { }
+    }
+
+    fs.writeFileSync(path.join(extDir, 'manifest.json'), JSON.stringify(manifestObj, null, 2), 'utf8');
+    fs.writeFileSync(path.join(extDir, 'stealth.js'), buildStealthScript(fp, engineInfo), 'utf8');
   } catch (err) {
     console.error('Failed to prepare stealth extension:', err);
   }
+
+  const hasProxy = !!(profile.proxy && profile.proxy.enabled && profile.proxy.host && profile.proxy.port);
+  const useDoH = !hasProxy && fp.dnsProtection !== false;
+  const webrtcPolicy = fp.webrtcPolicy || 'disable_non_proxied_udp';
 
   // Pre-seed Preferences and Local State safely without overriding existing history/cookies
   try {
@@ -2184,19 +3157,74 @@ async function launchProfile(profile) {
       try { existingPref = JSON.parse(fs.readFileSync(prefPath, 'utf8')); } catch { }
     }
 
+    const existingContentSettings = (existingPref.profile && existingPref.profile.content_settings) || {};
+    const existingExceptions = existingContentSettings.exceptions || {};
+    const mergedExceptions = Object.assign({}, existingExceptions);
+    if (fp.captchaSafe !== false) {
+      const challengeOrigins = [
+        'https://challenges.cloudflare.com:443,*',
+        'https://hcaptcha.com:443,*',
+        'https://newassets.hcaptcha.com:443,*',
+        'https://www.recaptcha.net:443,*',
+        'https://www.google.com:443,*'
+      ];
+      const ensureChallengeException = (category, settingVal) => {
+        const cur = Object.assign({}, mergedExceptions[category]);
+        for (const orig of challengeOrigins) {
+          cur[orig] = Object.assign({}, cur[orig], { setting: settingVal });
+        }
+        mergedExceptions[category] = cur;
+      };
+      ensureChallengeException('shieldsCookiesV3', 1);
+      ensureChallengeException('braveShields', 2);
+      ensureChallengeException('fingerprintingV2', 1);
+    }
+
     const mergedPref = Object.assign({}, existingPref, {
       profile: Object.assign({}, existingPref.profile, {
         name: profile.name,
         avatar_index: 26,
         using_default_avatar: false,
+        cookie_controls_mode: 0,
+        exit_type: 'Normal',
+        exited_cleanly: true,
+        password_manager_leak_detection: false,
+        content_settings: Object.assign({}, existingContentSettings, { exceptions: mergedExceptions }),
         default_content_setting_values: Object.assign({}, existingPref.profile && existingPref.profile.default_content_setting_values, { geolocation: 2 })
       }),
-
-      edge: { fre: { has_user_seen_fre: true } },
-      browser: {
+      intl: Object.assign({}, existingPref.intl, {
+        accept_languages: langList.join(',')
+      }),
+      browser: Object.assign({}, existingPref.browser, {
         has_seen_welcome_page: true,
         check_default_browser: false
-      },
+      }),
+      credentials_enable_service: false,
+      autofill: Object.assign({}, existingPref.autofill, {
+        profile_enabled: false,
+        credit_card_enabled: false
+      }),
+      brave: Object.assign({}, existingPref.brave, {
+        welcome_page: Object.assign({}, existingPref.brave && existingPref.brave.welcome_page, {
+          has_seen: true
+        }),
+        new_tab_page: Object.assign({}, existingPref.brave && existingPref.brave.new_tab_page, {
+          shows_background_image: false,
+          shows_sponsored_images: false,
+          shows_brave_news: false,
+          shows_rewards: false,
+          shows_brave_talk: false
+        }),
+        p3a: { enabled: false, notice_acknowledged: true },
+        stats: { reporting_enabled: false },
+        brave_ads: { enabled: false, opted_in_to_ads: false },
+        today: { opted_in: false, should_show_toolbar_button: false },
+        rewards: { enabled: false, show_brave_rewards_button_in_location_bar: false },
+        wallet: { show_wallet_icon_on_toolbar: false },
+        ai_chat: { show_toolbar_button: false },
+        brave_vpn: { show_button: false },
+        vpn: { show_button: false }
+      }),
       extensions: {
         alerts: {
           initialized: true
@@ -2204,7 +3232,7 @@ async function launchProfile(profile) {
       },
       dns_prefetching: { enabled: false },
       net: { network_prediction_options: 2 },
-      webrtc: { ip_handling_policy: 'disable_non_proxied_udp' }
+      webrtc: { ip_handling_policy: webrtcPolicy === 'default' ? 'default' : 'disable_non_proxied_udp' }
     });
     fs.writeFileSync(prefPath, JSON.stringify(mergedPref), 'utf8');
 
@@ -2213,60 +3241,124 @@ async function launchProfile(profile) {
     if (isPersistent && fs.existsSync(localStatePath)) {
       try { existingLocalState = JSON.parse(fs.readFileSync(localStatePath, 'utf8')); } catch { }
     }
-    const hasProxy = !!(profile.proxy && profile.proxy.enabled && profile.proxy.host && profile.proxy.port);
     const mergedLocalState = Object.assign({}, existingLocalState, {
-      dns_over_https: hasProxy ? { mode: 'off' } : { mode: 'automatic' }
+      dns_over_https: useDoH ? { mode: 'automatic' } : { mode: 'off' },
+      user_experience_metrics: Object.assign({}, existingLocalState.user_experience_metrics, {
+        stability: Object.assign({}, existingLocalState.user_experience_metrics && existingLocalState.user_experience_metrics.stability, {
+          exited_cleanly: true
+        })
+      }),
+      brave: Object.assign({}, existingLocalState.brave, {
+        p3a: { enabled: false, notice_acknowledged: true },
+        stats: { reporting_enabled: false }
+      })
     });
     fs.writeFileSync(localStatePath, JSON.stringify(mergedLocalState), 'utf8');
   } catch { }
 
-  const hasProxy = !!(profile.proxy && profile.proxy.enabled && profile.proxy.host && profile.proxy.port);
   let bridge = null;
 
   if (hasProxy) {
     try {
       bridge = await createProxyBridge(profile.proxy);
-    } catch (bridgeErr) {
+    } catch {
       if (!isPersistent) safeRmSessionDirAsync(dir);
-      return { ok: false, error: 'خطا در فعال‌سازی پل ارتباطی پروکسی: ' + (bridgeErr.message || bridgeErr) };
+      return { ok: false, error: 'PROXY_BRIDGE_FAILED' };
     }
   }
 
+  const disabledFeatures = [
+    'DisableLoadExtensionCommandLineSwitch',
+    'msImplicitSignIn',
+    'msAccountManagement',
+    'msTokenBroker',
+    'msSingleSignOn',
+    'msEdgePasswordManager',
+    'msEdgeFre',
+    'msSmartScreenProtection',
+    'msHubs',
+    'msPersonalizeWebExperience',
+    'Translate',
+    'OptimizationHints',
+    'MediaRouter',
+    'ChromeWhatsNewUI',
+    'AutofillServerCommunication',
+    'InterestFeedContentSuggestions',
+    'PasswordLeakDetection',
+    'DefaultBrowserSetting',
+    'BraveP3A',
+    'BraveP3AConstellation',
+    'BraveP3ATypicalJSON',
+    'BraveStatsUpdater',
+    'BraveAds',
+    'BraveRewards',
+    'BraveNews',
+    'BraveWallet',
+    'BraveVPN',
+    'BraveAIChat'
+  ];
+  if (webrtcPolicy !== 'default') {
+    disabledFeatures.push('WebRtcHideLocalIpsWithMdns');
+  }
+
+  const validExtensions = cleanCustomExtensions(profile.customExtensions, true);
+  const allExtensionDirs = [extDir, ...validExtensions];
+
   const args = [
     ...PRIVATE_FLAGS,
+    `--disable-features=${disabledFeatures.join(',')}`,
     `--user-data-dir=${dir}`,
-    `--load-extension=${extDir}`,
-    '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
-    '--app-user-model-id=com.jozmoz.privatebrowser'
+    `--load-extension=${allExtensionDirs.join(',')}`,
+    `--app-user-model-id=${JOZMOZ_APP_USER_MODEL_ID}`
   ];
+  if (chosenEngine.isBrave) {
+    args.push('--disable-brave-update');
+  }
 
-  if (!hasProxy) {
+  if (webrtcPolicy === 'disable') {
+    args.push('--force-webrtc-ip-handling-policy=disable_non_proxied_udp', '--enforce-webrtc-ip-permission-check');
+  } else if (webrtcPolicy === 'disable_non_proxied_udp') {
+    args.push('--force-webrtc-ip-handling-policy=disable_non_proxied_udp');
+  }
+
+  if (useDoH) {
     args.push('--enable-features=DnsOverHttps', '--dns-over-https-mode=automatic');
   }
 
   if (bridge) {
-    args.push(`--proxy-server=http://bridge:${encodeURIComponent(bridge.token)}@127.0.0.1:${bridge.port}`);
+    args.push(`--proxy-server=http://127.0.0.1:${bridge.port}`);
+    args.push('--proxy-bypass-list=<-loopback>');
+    args.push('--disable-quic');
   }
 
   if (!isPersistent) {
     args.push('--disk-cache-size=1', '--media-cache-size=1');
   }
 
-  if (fp.userAgent) args.push(`--user-agent=${cleanCliArg(fp.userAgent)}`);
-  if (fp.screenWidth && fp.screenHeight) args.push(`--window-size=${parseInt(fp.screenWidth, 10) || 1920},${parseInt(fp.screenHeight, 10) || 1080}`);
+  if (isCrossPlatform && fp.userAgent) {
+    args.push(`--user-agent=${cleanCliArg(fp.userAgent)}`);
+  }
+  if (fp.screenWidth && fp.screenHeight) {
+    args.push(`--window-size=${parseInt(fp.screenWidth, 10) || 1920},${parseInt(fp.screenHeight, 10) || 1080}`);
+  }
   if (fp.language) {
-    const lang = cleanCliArg(fp.language);
-    args.push(`--lang=${lang}`);
-    args.push(`--accept-lang=${lang}`);
+    args.push(`--lang=${cleanCliArg(fp.language)}`);
   }
 
-  const targetUrl = cleanStartupUrl(profile.startupUrl) || require('url').pathToFileURL(path.join(extDir, 'newtab.html')).href;
-  args.push('--', targetUrl);
+  const startupUrls = cleanStartupUrls(profile.startupUrls, profile.startupUrl);
+  if (startupUrls.length > 0) {
+    args.push('--', ...startupUrls);
+  } else {
+    args.push('--', 'chrome://newtab');
+  }
 
   let child;
   try {
     const spawnEnv = Object.assign({}, process.env, {
-      TZ: resolvedTz
+      TZ: resolvedTz,
+      GOOGLE_API_KEY: 'no',
+      GOOGLE_DEFAULT_CLIENT_ID: 'no',
+      GOOGLE_DEFAULT_CLIENT_SECRET: 'no'
     });
     delete spawnEnv.HTTP_PROXY;
     delete spawnEnv.HTTPS_PROXY;
@@ -2275,6 +3367,10 @@ async function launchProfile(profile) {
     delete spawnEnv.https_proxy;
     delete spawnEnv.all_proxy;
     child = spawn(bin, args, { stdio: 'ignore', env: spawnEnv });
+    ensureJozmozTaskbarShortcut(bin, jozmozIcon);
+    if (child && child.pid) {
+      applyWindowIconForPid(child.pid, jozmozIcon);
+    }
   } catch (err) {
     if (bridge && typeof bridge.close === 'function') {
       try { bridge.close(); } catch { }
@@ -2286,8 +3382,6 @@ async function launchProfile(profile) {
   running.set(token, { profileId: profile.id, child, dir, isEphemeral: !isPersistent, bridge });
   child.on('error', () => cleanupLaunch(token));
   child.on('exit', () => {
-    // Prevent PID reuse: after exit, the numeric PID may belong to an
-    // unrelated process, so taskkill must never be called with it later.
     try { child.pid = null; } catch { }
     cleanupLaunch(token);
   });
@@ -2296,21 +3390,26 @@ async function launchProfile(profile) {
   return { ok: true };
 }
 
-function killTree(child) {
-  if (!child) return;
-  // Never signal a process that already exited: its PID may have been reused
-  // by an unrelated program (taskkill /F on a recycled PID kills innocent trees).
+function killTree(child, cb) {
+  if (!child) {
+    if (cb) cb();
+    return;
+  }
   const alreadyExited = child.exitCode !== null || child.signalCode !== null;
-  if (alreadyExited) return;
+  if (alreadyExited) {
+    if (cb) cb();
+    return;
+  }
   try {
     if (process.platform === 'win32' && typeof child.pid === 'number' && Number.isInteger(child.pid) && child.pid > 0) {
-      try {
-        execFile('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], { timeout: 8000, windowsHide: true }, () => { });
-        return;
-      } catch { }
+      execFile('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], { timeout: 8000, windowsHide: true }, () => {
+        if (cb) cb();
+      });
+      return;
     }
     if (!child.killed) child.kill();
   } catch { }
+  if (cb) cb();
 }
 
 function stopProfile(profileId) {
@@ -2320,18 +3419,52 @@ function stopProfile(profileId) {
     if (rec.profileId !== profileId) continue;
     killTree(rec.child);
     stopped++;
-    setTimeout(() => cleanupLaunch(token), 3000);
+    setTimeout(() => cleanupLaunch(token), 1500);
   }
   if (stopped > 0) broadcastRunning();
   return stopped;
 }
 
+function stopProfileAsync(profileId) {
+  if (!isValidProfileId(profileId)) return Promise.resolve(0);
+  const waitList = [];
+  for (const [token, rec] of running) {
+    if (rec.profileId !== profileId) continue;
+    waitList.push(new Promise((resolve) => {
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        cleanupLaunch(token);
+        resolve();
+      };
+      const timer = setTimeout(finish, 4000);
+      if (rec.child && rec.child.exitCode === null && rec.child.signalCode === null) {
+        rec.child.once('exit', () => { clearTimeout(timer); finish(); });
+        killTree(rec.child, () => {
+          setTimeout(() => { clearTimeout(timer); finish(); }, 250);
+        });
+      } else {
+        clearTimeout(timer);
+        finish();
+      }
+    }));
+  }
+  if (waitList.length === 0) return Promise.resolve(0);
+  return Promise.all(waitList).then(() => {
+    broadcastRunning();
+    return waitList.length;
+  });
+}
+
 function stopAllSync() {
   for (const [, rec] of running) {
     try {
+      if (rec.bridge && typeof rec.bridge.close === 'function') {
+        try { rec.bridge.close(); } catch { }
+      }
       const child = rec.child;
       if (!child) continue;
-      // Skip processes that already exited to avoid killing a recycled PID
       if (child.exitCode !== null || child.signalCode !== null) continue;
       if (process.platform === 'win32' && typeof child.pid === 'number' && Number.isInteger(child.pid) && child.pid > 0) {
         spawnSync('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], { timeout: 8000, windowsHide: true });
@@ -2359,9 +3492,9 @@ function cleanStaleSessions() {
   } catch { }
 }
 
-function wipeProfile(profileId) {
+async function wipeProfile(profileId) {
   if (!isValidProfileId(profileId)) return false;
-  stopProfile(profileId);
+  await stopProfileAsync(profileId);
   const profiles = loadProfiles();
   const p = profiles.find((x) => x.id === profileId);
   if (p) {
@@ -2370,18 +3503,15 @@ function wipeProfile(profileId) {
   }
   try {
     ensureDataDir();
-    // Wipe persistent profile storage
     const persistentDir = path.join(PROFILES_STORAGE_DIR, profileId);
     if (fs.existsSync(persistentDir)) {
-      safeRmSessionDirAsync(persistentDir);
+      await safeRmSessionDirAsync(persistentDir);
     }
-    // Also clean any temporary session dirs (exact segment match only —
-    // a prefix like "p1" must NOT match a sibling profile "p1x"'s sessions)
     if (fs.existsSync(SESSIONS_DIR)) {
       const entries = fs.readdirSync(SESSIONS_DIR);
       for (const name of entries) {
         if (name.startsWith(`session-${profileId}-`)) {
-          safeRmSessionDirAsync(path.join(SESSIONS_DIR, name));
+          await safeRmSessionDirAsync(path.join(SESSIONS_DIR, name));
         }
       }
     }
@@ -2390,20 +3520,21 @@ function wipeProfile(profileId) {
   return true;
 }
 
-function wipeAllSessions() {
+async function wipeAllSessions() {
   stopAllSync();
+  await new Promise((r) => setTimeout(r, 300));
   try {
     ensureDataDir();
     if (fs.existsSync(SESSIONS_DIR)) {
       const entries = fs.readdirSync(SESSIONS_DIR);
       for (const name of entries) {
-        safeRmSessionDirAsync(path.join(SESSIONS_DIR, name));
+        await safeRmSessionDirAsync(path.join(SESSIONS_DIR, name));
       }
     }
     if (fs.existsSync(PROFILES_STORAGE_DIR)) {
       const entries = fs.readdirSync(PROFILES_STORAGE_DIR);
       for (const name of entries) {
-        safeRmSessionDirAsync(path.join(PROFILES_STORAGE_DIR, name));
+        await safeRmSessionDirAsync(path.join(PROFILES_STORAGE_DIR, name));
       }
     }
   } catch { }
@@ -2462,6 +3593,8 @@ function fetchText(url, redirects = 0) {
   });
 }
 
+const MAX_DOWNLOAD_BYTES = 450 * 1024 * 1024; // 450 MB safety cap
+
 function downloadFile(url, dest, progressCb, redirects = 0) {
   return new Promise((resolve, reject) => {
     if (redirects > 8) return reject(new Error('تغییر مسیر بیش از حد'));
@@ -2470,12 +3603,13 @@ function downloadFile(url, dest, progressCb, redirects = 0) {
     if (parsed.protocol !== 'https:') {
       return reject(new Error('دانلود تنها از طریق پروتکل امن HTTPS مجاز است'));
     }
+    const engineInfo = getActiveEngineVersion();
     const options = {
       hostname: parsed.hostname,
       port: parsed.port || 443,
       path: parsed.pathname + parsed.search,
       headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36',
+        'User-Agent': buildHarmonizedUserAgent('windows', engineInfo),
         'Accept': '*/*'
       },
       timeout: 45000
@@ -2495,6 +3629,10 @@ function downloadFile(url, dest, progressCb, redirects = 0) {
         return reject(new Error('دانلود ناموفق بود (کد ' + res.statusCode + ')'));
       }
       const total = parseInt(res.headers['content-length'] || '0', 10);
+      if (total > MAX_DOWNLOAD_BYTES) {
+        res.destroy();
+        return reject(new Error('حجم فایل دانلود بیش از حد مجاز است'));
+      }
       let done = 0;
       const ws = fs.createWriteStream(dest);
       const fail = (err) => {
@@ -2505,6 +3643,9 @@ function downloadFile(url, dest, progressCb, redirects = 0) {
       };
       res.on('data', (chunk) => {
         done += chunk.length;
+        if (done > MAX_DOWNLOAD_BYTES) {
+          return fail(new Error('حجم فایل دانلود بیش از حد مجاز است'));
+        }
         if (total > 0) {
           progressCb({ status: 'downloading', percent: Math.round((done / total) * 100) });
         } else {
@@ -2556,23 +3697,22 @@ async function downloadChromium(progressCb, force = false) {
   const tmpDir = path.join(DATA_DIR, '.chromium-extract');
   try {
     progressCb({ status: 'resolving', percent: 0 });
-    let version = UA_FULL_VERSION;
+    let version = DEFAULT_CHROME_FULL_VERSION;
 
     const candidateUrls = [
-      'https://github.com/ungoogled-software/ungoogled-chromium-windows/releases/download/151.0.7922.173-1/ungoogled-chromium_151.0.7922.173-1_windows_x64.zip',
-      'https://downloads.sourceforge.net/project/ungoogled-chromium-win.mirror/151.0.7922.173-1/ungoogled-chromium_151.0.7922.173-1_windows_x64.zip',
       'https://download-chromium.appspot.com/dl/Win_x64?type=snapshots'
     ];
 
     try {
       const releaseJson = await fetchText(UGC_RELEASE_API);
       const releaseData = JSON.parse(releaseJson);
-      if (releaseData.tag_name) version = releaseData.tag_name;
-      const x64Asset = (releaseData.assets || []).find((a) =>
-        a && a.name && (a.name.endsWith('_windows_x64.zip') || (a.name.includes('x64') && a.name.endsWith('.zip')))
+      if (releaseData.tag_name) version = String(releaseData.tag_name).replace(/[\r\n]/g, '').slice(0, 64);
+      const x64Assets = (releaseData.assets || []).filter((a) =>
+        a && a.name && typeof a.browser_download_url === 'string' && a.browser_download_url.startsWith('https://') &&
+        (a.name.endsWith('_windows_x64.zip') || (a.name.includes('x64') && a.name.endsWith('.zip')))
       );
-      if (x64Asset && x64Asset.browser_download_url) {
-        candidateUrls.unshift(x64Asset.browser_download_url);
+      for (let i = x64Assets.length - 1; i >= 0; i--) {
+        candidateUrls.unshift(x64Assets[i].browser_download_url);
       }
     } catch (_) { }
 
@@ -2637,6 +3777,8 @@ async function downloadChromium(progressCb, force = false) {
       try { fs.writeFileSync(CHROMIUM_VERSION_FILE, version, 'utf8'); } catch { }
     }
     if (!fs.existsSync(CHROMIUM_EXE)) throw new Error('نصب کرومیوم ناقص ماند');
+    applyIconToChromiumExe(CHROMIUM_EXE);
+    _binaryVersionCache.delete(CHROMIUM_EXE);
     return { ok: true, version };
   } catch (err) {
     return { ok: false, error: String((err && err.message) || err) };
@@ -2647,35 +3789,46 @@ async function downloadChromium(progressCb, force = false) {
   }
 }
 
+function isTrustedAppWebContents(wc) {
+  try {
+    if (!wc || !mainWindow || mainWindow.isDestroyed()) return false;
+    if (wc !== mainWindow.webContents) return false;
+    const rawUrl = typeof wc.getURL === 'function' ? wc.getURL() : '';
+    if (!rawUrl) return false;
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'file:') return false;
+    const expected = path.resolve(__dirname, 'index.html').replace(/\\/g, '/').toLowerCase();
+    const actual = decodeURIComponent(parsed.pathname || '').replace(/^\/([a-zA-Z]:\/)/, '$1').toLowerCase();
+    return actual === expected;
+  } catch {
+    return false;
+  }
+}
+
+function isAllowedSessionPermission(permission, webContents) {
+  return permission === 'clipboard-sanitized-write' && isTrustedAppWebContents(webContents);
+}
+
 function createWindow() {
-  const assetIcoCandidate = path.join(__dirname, 'assets', 'icon.ico');
+  const jozmozIcon = resolveJozmozIconPath();
   const assetPngCandidate = path.join(__dirname, 'assets', 'icon.png');
-  const iconCandidate = path.join(__dirname, 'build', 'icon.ico');
   const pngCandidate = path.join(__dirname, 'build', 'icon.png');
   const rootIconCandidate = path.join(__dirname, 'icon.ico');
-  const jozmozCandidate = path.join(__dirname, 'jozmoz.ico');
-  let appIcon;
-  if (fs.existsSync(assetIcoCandidate)) {
-    appIcon = assetIcoCandidate;
-  } else if (fs.existsSync(assetPngCandidate)) {
-    appIcon = assetPngCandidate;
-  } else if (fs.existsSync(iconCandidate)) {
-    appIcon = iconCandidate;
-  } else if (fs.existsSync(jozmozCandidate)) {
-    appIcon = jozmozCandidate;
-  } else if (fs.existsSync(pngCandidate)) {
-    appIcon = pngCandidate;
-  } else if (fs.existsSync(rootIconCandidate)) {
-    appIcon = rootIconCandidate;
+  let appIcon = jozmozIcon;
+  if (!appIcon) {
+    if (fs.existsSync(assetPngCandidate)) appIcon = assetPngCandidate;
+    else if (fs.existsSync(pngCandidate)) appIcon = pngCandidate;
+    else if (fs.existsSync(rootIconCandidate)) appIcon = rootIconCandidate;
   }
 
+  const isPackagedApp = Boolean(app && app.isPackaged);
   const win = new BrowserWindow({
     width: 1100,
     height: 780,
     minWidth: 700,
     minHeight: 520,
     autoHideMenuBar: true,
-    title: 'Private Browser Pro — Anti-Detect & Isolated Engine',
+    title: 'jozmoz — Private Browser Pro',
     backgroundColor: '#0c0e12',
     ...(appIcon ? { icon: appIcon } : {}),
     webPreferences: {
@@ -2688,9 +3841,16 @@ function createWindow() {
       webSecurity: true,
       allowRunningInsecureContent: false,
       navigateOnDragDrop: false,
-      spellcheck: false
+      spellcheck: false,
+      devTools: !isPackagedApp
     }
   });
+
+  if (isPackagedApp) {
+    win.webContents.on('devtools-opened', () => {
+      try { win.webContents.closeDevTools(); } catch { }
+    });
+  }
 
   // Prevent navigation away from the local app interface — only the app's
   // own index.html (and about:blank) are allowed, not arbitrary file:// pages.
@@ -2744,9 +3904,11 @@ if (app && typeof app.requestSingleInstanceLock === 'function') {
       // Permission lockdown in manager process
       if (session && session.defaultSession) {
         session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) => {
-          callback(false);
+          callback(isAllowedSessionPermission(permission, webContents));
         });
-        session.defaultSession.setPermissionCheckHandler(() => false);
+        session.defaultSession.setPermissionCheckHandler((webContents, permission) => {
+          return isAllowedSessionPermission(permission, webContents);
+        });
 
         // Security headers & CSP enforcement
         session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
@@ -2754,7 +3916,7 @@ if (app && typeof app.requestSingleInstanceLock === 'function') {
             responseHeaders: {
               ...details.responseHeaders,
               'Content-Security-Policy': [
-                "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data:; connect-src 'self' https://ipwho.is https://ipapi.co; object-src 'none'; base-uri 'none'; form-action 'self';"
+                "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self';"
               ],
               'X-Content-Type-Options': ['nosniff'],
               'X-Frame-Options': ['DENY'],
@@ -2766,6 +3928,12 @@ if (app && typeof app.requestSingleInstanceLock === 'function') {
 
       cleanStaleSessions();
       mainWindow = createWindow();
+      try {
+        const apiCfg = loadApiConfig();
+        if (apiCfg.enabled) {
+          startAutomationApiServer(apiCfg.port).catch(() => { });
+        }
+      } catch { }
       app.on('activate', () => {
         if (BrowserWindow.getAllWindows().length === 0) mainWindow = createWindow();
       });
@@ -2773,6 +3941,7 @@ if (app && typeof app.requestSingleInstanceLock === 'function') {
 
     app.on('before-quit', () => {
       try { stopAllSync(); } catch { }
+      try { stopAutomationApiServer(); } catch { }
       cleanStaleSessions();
     });
 
@@ -2782,14 +3951,1386 @@ if (app && typeof app.requestSingleInstanceLock === 'function') {
   }
 }
 
+/* ==================== Audit Log, Vault, Storage, Cookies & Automation API ==================== */
+
+const MAX_AUDIT_ENTRIES = 500;
+
+function loadAuditLogs() {
+  ensureDataDir();
+  try {
+    if (!fs.existsSync(AUDIT_FILE)) return [];
+    const parsed = JSON.parse(fs.readFileSync(AUDIT_FILE, 'utf8'));
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function appendAuditLog(action, opts = {}) {
+  try {
+    ensureDataDir();
+    const entries = loadAuditLogs();
+    const cleanStr = (v, max) => String(v || '').replace(/[\x00-\x1f\x7f\r\n]/g, '').trim().slice(0, max);
+    const level = ['info', 'warn', 'security'].includes(opts.level) ? opts.level : 'info';
+    entries.unshift({
+      id: 'aud_' + Date.now().toString(36) + '_' + crypto.randomBytes(3).toString('hex'),
+      ts: Date.now(),
+      action: cleanStr(action, 80) || 'event',
+      targetId: opts.targetId ? cleanStr(opts.targetId, 128) : undefined,
+      targetName: opts.targetName ? cleanStr(opts.targetName, 80) : undefined,
+      details: opts.details ? cleanStr(opts.details, 240) : undefined,
+      level
+    });
+    if (entries.length > MAX_AUDIT_ENTRIES) entries.length = MAX_AUDIT_ENTRIES;
+    writeJsonAtomic(AUDIT_FILE, entries);
+  } catch { }
+}
+
+function listAuditLogsCore(filter = {}) {
+  const f = isPlainObject(filter) ? filter : {};
+  let list = loadAuditLogs();
+  if (typeof f.profileId === 'string' && f.profileId.trim()) {
+    const pid = f.profileId.trim();
+    list = list.filter((e) => e && e.targetId === pid);
+  }
+  if (typeof f.action === 'string' && f.action.trim()) {
+    const act = f.action.trim().toLowerCase();
+    list = list.filter((e) => e && String(e.action || '').toLowerCase().includes(act));
+  }
+  const limit = Math.min(MAX_AUDIT_ENTRIES, Math.max(1, parseInt(f.limit, 10) || 100));
+  return list.slice(0, limit);
+}
+
+function clearAuditLogsCore() {
+  ensureDataDir();
+  writeJsonAtomic(AUDIT_FILE, []);
+  return { ok: true };
+}
+
+/* -------------------- Master Password App Lock (Vault) -------------------- */
+
+const vaultSessionState = {
+  vaultPath: null,
+  unlocked: false,
+  failedAttempts: 0,
+  lastFailedAt: 0,
+  lockoutUntil: 0
+};
+
+function syncVaultPathState() {
+  ensureDataDir();
+  if (vaultSessionState.vaultPath !== VAULT_FILE) {
+    vaultSessionState.vaultPath = VAULT_FILE;
+    vaultSessionState.unlocked = false;
+    vaultSessionState.failedAttempts = 0;
+    vaultSessionState.lastFailedAt = 0;
+    vaultSessionState.lockoutUntil = 0;
+  }
+}
+
+function readVaultRecord() {
+  syncVaultPathState();
+  try {
+    if (!fs.existsSync(VAULT_FILE)) return null;
+    const parsed = JSON.parse(fs.readFileSync(VAULT_FILE, 'utf8'));
+    if (!isPlainObject(parsed) || !parsed.salt || !parsed.hash) return null;
+    vaultSessionState.failedAttempts = Math.max(0, parseInt(parsed.failedAttempts, 10) || 0);
+    vaultSessionState.lockoutUntil = Math.max(0, Number(parsed.lockoutUntil) || 0);
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function persistVaultFailure(rec) {
+  const attempts = Math.max(0, parseInt(rec.failedAttempts, 10) || 0) + 1;
+  rec.failedAttempts = attempts;
+  rec.lastFailedAt = Date.now();
+  if (attempts >= 5) {
+    const backoffMs = Math.min(300000, 3000 * Math.pow(2, attempts - 5));
+    rec.lockoutUntil = Date.now() + backoffMs;
+  } else {
+    rec.lockoutUntil = 0;
+  }
+  rec.updatedAt = Date.now();
+  writeJsonAtomic(VAULT_FILE, rec);
+  vaultSessionState.failedAttempts = rec.failedAttempts;
+  vaultSessionState.lastFailedAt = rec.lastFailedAt;
+  vaultSessionState.lockoutUntil = rec.lockoutUntil;
+}
+
+function clearVaultFailures(rec) {
+  const hadFailures = (rec.failedAttempts || 0) > 0 || (rec.lockoutUntil || 0) > 0;
+  rec.failedAttempts = 0;
+  rec.lastFailedAt = 0;
+  rec.lockoutUntil = 0;
+  vaultSessionState.failedAttempts = 0;
+  vaultSessionState.lastFailedAt = 0;
+  vaultSessionState.lockoutUntil = 0;
+  if (hadFailures) {
+    rec.updatedAt = Date.now();
+    writeJsonAtomic(VAULT_FILE, rec);
+  }
+}
+
+function isVaultConfigured() {
+  return !!readVaultRecord();
+}
+
+function isVaultLocked() {
+  if (!isVaultConfigured()) return false;
+  return !vaultSessionState.unlocked;
+}
+
+function verifyScryptPassword(password, record) {
+  if (typeof password !== 'string' || !password || !record || !record.salt || !record.hash) return false;
+  try {
+    const salt = Buffer.from(record.salt, 'base64');
+    const expected = Buffer.from(record.hash, 'base64');
+    if (salt.length < 16 || expected.length < 32) return false;
+    const params = isPlainObject(record.scryptParams) ? record.scryptParams : {};
+    const N = Number(params.N) || 16384;
+    const r = Number(params.r) || 8;
+    const p = Number(params.p) || 1;
+    const derived = crypto.scryptSync(password, salt, expected.length, { N, r, p });
+    return derived.length === expected.length && crypto.timingSafeEqual(derived, expected);
+  } catch {
+    return false;
+  }
+}
+
+function getVaultStatusCore() {
+  const rec = readVaultRecord();
+  const configured = !!rec;
+  const lockoutUntil = rec ? Math.max(0, Number(rec.lockoutUntil) || 0) : 0;
+  return {
+    configured,
+    locked: configured ? !vaultSessionState.unlocked : false,
+    failedAttempts: rec ? (parseInt(rec.failedAttempts, 10) || 0) : 0,
+    lockoutUntil: lockoutUntil > Date.now() ? lockoutUntil : 0
+  };
+}
+
+function setVaultPasswordCore(password, currentPassword) {
+  if (typeof password !== 'string' || password.length < 4 || password.length > 256) {
+    return { ok: false, error: 'PASSWORD_TOO_SHORT' };
+  }
+  const existing = readVaultRecord();
+  if (existing) {
+    const lockUntil = Number(existing.lockoutUntil) || 0;
+    if (lockUntil > Date.now()) {
+      return { ok: false, error: 'LOCKED_OUT', retryAfterMs: lockUntil - Date.now() };
+    }
+    if (!verifyScryptPassword(currentPassword, existing)) {
+      persistVaultFailure(existing);
+      appendAuditLog('vault.password_change_denied', { level: 'security', details: 'Invalid current password' });
+      return { ok: false, error: 'INVALID_CURRENT_PASSWORD' };
+    }
+  }
+  const salt = crypto.randomBytes(32);
+  const scryptParams = { N: 16384, r: 8, p: 1 };
+  const hash = crypto.scryptSync(password, salt, 64, scryptParams);
+  const rec = {
+    version: 1,
+    salt: salt.toString('base64'),
+    hash: hash.toString('base64'),
+    scryptParams,
+    failedAttempts: 0,
+    lastFailedAt: 0,
+    lockoutUntil: 0,
+    createdAt: existing ? existing.createdAt : Date.now(),
+    updatedAt: Date.now()
+  };
+  writeJsonAtomic(VAULT_FILE, rec);
+  vaultSessionState.unlocked = true;
+  vaultSessionState.failedAttempts = 0;
+  vaultSessionState.lastFailedAt = 0;
+  vaultSessionState.lockoutUntil = 0;
+  appendAuditLog('vault.password_set', { level: 'security' });
+  return { ok: true };
+}
+
+function unlockVaultCore(password) {
+  const rec = readVaultRecord();
+  if (!rec) {
+    vaultSessionState.unlocked = true;
+    return { ok: true, locked: false };
+  }
+  const lockUntil = Number(rec.lockoutUntil) || 0;
+  if (lockUntil > Date.now()) {
+    return { ok: false, locked: true, error: 'LOCKED_OUT', retryAfterMs: lockUntil - Date.now() };
+  }
+  if (!verifyScryptPassword(password, rec)) {
+    persistVaultFailure(rec);
+    appendAuditLog('vault.unlock_failed', { level: 'security', details: `Attempt #${rec.failedAttempts}` });
+    if (rec.lockoutUntil > Date.now()) {
+      return { ok: false, locked: true, error: 'LOCKED_OUT', retryAfterMs: rec.lockoutUntil - Date.now() };
+    }
+    return { ok: false, locked: true, error: 'INVALID_PASSWORD' };
+  }
+  clearVaultFailures(rec);
+  vaultSessionState.unlocked = true;
+  appendAuditLog('vault.unlocked', { level: 'security' });
+  return { ok: true, locked: false };
+}
+
+function lockVaultCore() {
+  if (!isVaultConfigured()) {
+    return { ok: false, locked: false, error: 'VAULT_NOT_CONFIGURED' };
+  }
+  vaultSessionState.unlocked = false;
+  appendAuditLog('vault.locked', { level: 'security' });
+  return { ok: true, locked: true };
+}
+
+function disableVaultCore(currentPassword) {
+  const rec = readVaultRecord();
+  if (!rec) return { ok: true };
+  const lockUntil = Number(rec.lockoutUntil) || 0;
+  if (lockUntil > Date.now()) {
+    return { ok: false, error: 'LOCKED_OUT', retryAfterMs: lockUntil - Date.now() };
+  }
+  if (!verifyScryptPassword(currentPassword, rec)) {
+    persistVaultFailure(rec);
+    appendAuditLog('vault.disable_denied', { level: 'security' });
+    return { ok: false, error: 'INVALID_PASSWORD' };
+  }
+  try { fs.rmSync(VAULT_FILE, { force: true }); } catch { }
+  vaultSessionState.unlocked = true;
+  vaultSessionState.failedAttempts = 0;
+  vaultSessionState.lastFailedAt = 0;
+  vaultSessionState.lockoutUntil = 0;
+  appendAuditLog('vault.disabled', { level: 'security' });
+  return { ok: true };
+}
+
+/* -------------------- Encrypted .jozmoz Bundle Export/Import -------------------- */
+
+const BUNDLE_MAGIC = 'JOZMOZ_VAULT_BUNDLE';
+const BUNDLE_PBKDF2_ITERATIONS = 210000;
+
+function exportVaultBundleCore(password, options = {}) {
+  if (typeof password !== 'string' || password.length < 4 || password.length > 256) {
+    return { ok: false, profileCount: 0, proxyCount: 0, error: 'PASSWORD_TOO_SHORT' };
+  }
+  const opts = isPlainObject(options) ? options : {};
+  let profiles = loadProfiles();
+  if (Array.isArray(opts.profileIds) && opts.profileIds.length > 0) {
+    const idSet = new Set(opts.profileIds.filter((id) => isValidProfileId(id)));
+    profiles = profiles.filter((p) => idSet.has(p.id));
+  }
+  const includeProxies = opts.includeProxies !== false;
+  const proxies = includeProxies ? loadProxies() : [];
+
+  const payload = JSON.stringify({
+    exportedAt: Date.now(),
+    app: 'jozmoz',
+    profiles,
+    proxies
+  });
+  const salt = crypto.randomBytes(16);
+  const iv = crypto.randomBytes(12);
+  const key = crypto.pbkdf2Sync(password, salt, BUNDLE_PBKDF2_ITERATIONS, 32, 'sha256');
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  let encrypted = cipher.update(payload, 'utf8', 'base64');
+  encrypted += cipher.final('base64');
+  const tag = cipher.getAuthTag();
+
+  const envelope = {
+    magic: BUNDLE_MAGIC,
+    version: 1,
+    kdf: 'pbkdf2-sha256',
+    iterations: BUNDLE_PBKDF2_ITERATIONS,
+    cipher: 'aes-256-gcm',
+    salt: salt.toString('base64'),
+    iv: iv.toString('base64'),
+    tag: tag.toString('base64'),
+    ciphertext: encrypted,
+    createdAt: Date.now()
+  };
+  const envelopeStr = JSON.stringify(envelope, null, 2);
+  const bundleBase64 = Buffer.from(envelopeStr, 'utf8').toString('base64');
+
+  appendAuditLog('vault.bundle_exported', {
+    level: 'security',
+    details: `${profiles.length} profiles, ${proxies.length} proxies`
+  });
+
+  return {
+    ok: true,
+    bundleBase64,
+    envelopeJson: envelopeStr,
+    profileCount: profiles.length,
+    proxyCount: proxies.length
+  };
+}
+
+function importVaultBundleCore(password, bundleInput = {}) {
+  if (typeof password !== 'string' || password.length < 4 || password.length > 256) {
+    return { ok: false, importedProfiles: 0, importedProxies: 0, error: 'PASSWORD_TOO_SHORT' };
+  }
+  const inp = isPlainObject(bundleInput) ? bundleInput : {};
+  let rawEnvelopeStr = '';
+  if (typeof inp.envelopeJson === 'string' && inp.envelopeJson.trim()) {
+    rawEnvelopeStr = inp.envelopeJson.trim();
+  } else if (typeof inp.bundleBase64 === 'string' && inp.bundleBase64.trim()) {
+    const trimmed = inp.bundleBase64.trim();
+    if (trimmed.startsWith('{')) {
+      rawEnvelopeStr = trimmed;
+    } else {
+      rawEnvelopeStr = Buffer.from(trimmed, 'base64').toString('utf8');
+    }
+  } else if (typeof inp.filePath === 'string' && inp.filePath.trim()) {
+    const fp = path.resolve(inp.filePath.trim());
+    if (!fs.existsSync(fp)) return { ok: false, importedProfiles: 0, importedProxies: 0, error: 'FILE_NOT_FOUND' };
+    rawEnvelopeStr = fs.readFileSync(fp, 'utf8');
+  } else {
+    return { ok: false, importedProfiles: 0, importedProxies: 0, error: 'MISSING_BUNDLE' };
+  }
+
+  let envelope;
+  try {
+    envelope = JSON.parse(rawEnvelopeStr);
+  } catch {
+    return { ok: false, importedProfiles: 0, importedProxies: 0, error: 'CORRUPT_BUNDLE' };
+  }
+  if (!isPlainObject(envelope) || envelope.magic !== BUNDLE_MAGIC || envelope.version !== 1 || envelope.cipher !== 'aes-256-gcm') {
+    return { ok: false, importedProfiles: 0, importedProxies: 0, error: 'INVALID_BUNDLE_FORMAT' };
+  }
+
+  let decryptedJson;
+  try {
+    const salt = Buffer.from(String(envelope.salt || ''), 'base64');
+    const iv = Buffer.from(String(envelope.iv || ''), 'base64');
+    const tag = Buffer.from(String(envelope.tag || ''), 'base64');
+    const iterations = Math.min(1000000, Math.max(10000, parseInt(envelope.iterations, 10) || BUNDLE_PBKDF2_ITERATIONS));
+    const key = crypto.pbkdf2Sync(password, salt, iterations, 32, 'sha256');
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+    decipher.setAuthTag(tag);
+    let dec = decipher.update(String(envelope.ciphertext || ''), 'base64', 'utf8');
+    dec += decipher.final('utf8');
+    decryptedJson = JSON.parse(dec);
+  } catch {
+    appendAuditLog('vault.bundle_import_failed', { level: 'security', details: 'Wrong password or tampered bundle' });
+    return { ok: false, importedProfiles: 0, importedProxies: 0, error: 'INVALID_PASSWORD_OR_CORRUPT_BUNDLE' };
+  }
+
+  if (!isPlainObject(decryptedJson) || hasProtoKeys(decryptedJson)) {
+    return { ok: false, importedProfiles: 0, importedProxies: 0, error: 'CORRUPT_BUNDLE_PAYLOAD' };
+  }
+
+  const merge = inp.merge !== false;
+  const existingProfiles = merge ? loadProfiles() : [];
+  const existingIds = new Set(existingProfiles.map((x) => x.id));
+  let importedProfiles = 0;
+
+  if (Array.isArray(decryptedJson.profiles)) {
+    for (const rawP of decryptedJson.profiles) {
+      if (existingProfiles.length >= 200) break;
+      if (!isPlainObject(rawP)) continue;
+      const cleanP = stripProtoKeys(rawP);
+      let pid = isValidProfileId(cleanP.id) ? cleanP.id : ('p' + Date.now().toString(36) + crypto.randomBytes(3).toString('hex'));
+      if (existingIds.has(pid)) {
+        pid = 'p' + Date.now().toString(36) + crypto.randomBytes(3).toString('hex');
+      }
+      existingIds.add(pid);
+      const startupUrls = cleanStartupUrls(cleanP.startupUrls, cleanP.startupUrl);
+      existingProfiles.push({
+        id: pid,
+        name: cleanName(cleanP.name),
+        color: cleanColor(cleanP.color),
+        group: cleanGroup(cleanP.group),
+        status: cleanStatus(cleanP.status),
+        pinned: Boolean(cleanP.pinned),
+        startupUrl: startupUrls[0] || '',
+        startupUrls,
+        customExtensions: cleanCustomExtensions(cleanP.customExtensions, true),
+        proxy: cleanProxy(cleanP.proxy),
+        fingerprint: cleanFingerprint(cleanP.fingerprint),
+        saveData: cleanP.saveData !== false,
+        tags: cleanTags(cleanP.tags),
+        notes: cleanNotes(cleanP.notes),
+        createdAt: Number(cleanP.createdAt) || Date.now(),
+        lastLaunched: null
+      });
+      importedProfiles++;
+    }
+    saveProfiles(existingProfiles);
+  }
+
+  const existingProxies = merge ? loadProxies() : [];
+  const proxyKeys = new Set(existingProxies.map((pr) => `${pr.type}:${pr.host}:${pr.port}:${pr.username || ''}`));
+  let importedProxies = 0;
+
+  if (Array.isArray(decryptedJson.proxies)) {
+    for (const rawPrx of decryptedJson.proxies) {
+      if (existingProxies.length >= 1000) break;
+      if (!isPlainObject(rawPrx)) continue;
+      const item = cleanSavedProxyItem(stripProtoKeys(rawPrx));
+      if (!item) continue;
+      const key = `${item.type}:${item.host}:${item.port}:${item.username || ''}`;
+      if (proxyKeys.has(key)) continue;
+      proxyKeys.add(key);
+      existingProxies.push(item);
+      importedProxies++;
+    }
+    saveProxies(existingProxies);
+  }
+
+  appendAuditLog('vault.bundle_imported', {
+    level: 'security',
+    details: `Imported ${importedProfiles} profiles, ${importedProxies} proxies`
+  });
+
+  return { ok: true, importedProfiles, importedProxies };
+}
+
+/* -------------------- Storage, Cache & Cookies Manager -------------------- */
+
+function getDirSizeBytes(targetPath) {
+  let total = 0;
+  try {
+    if (!targetPath || !fs.existsSync(targetPath)) return 0;
+    const stat = fs.lstatSync(targetPath);
+    if (stat.isSymbolicLink()) return 0;
+    if (stat.isFile()) return stat.size;
+    if (!stat.isDirectory()) return 0;
+    const entries = fs.readdirSync(targetPath);
+    for (const name of entries) {
+      total += getDirSizeBytes(path.join(targetPath, name));
+    }
+  } catch { }
+  return total;
+}
+
+function getProfileStorageInfoCore(profileId) {
+  if (!isValidProfileId(profileId)) return { ok: false, error: 'INVALID_ID' };
+  ensureDataDir();
+  const profileDir = path.join(PROFILES_STORAGE_DIR, profileId);
+  if (!fs.existsSync(profileDir)) {
+    return {
+      ok: true,
+      profileId,
+      exists: false,
+      totalBytes: 0,
+      cacheBytes: 0,
+      cookiesBytes: 0,
+      extensionsBytes: 0,
+      otherBytes: 0
+    };
+  }
+  const cacheDirs = [
+    path.join(profileDir, 'Default', 'Cache'),
+    path.join(profileDir, 'Default', 'Code Cache'),
+    path.join(profileDir, 'Default', 'GPUCache'),
+    path.join(profileDir, 'Default', 'Media Cache'),
+    path.join(profileDir, 'Default', 'DawnGraphiteCache'),
+    path.join(profileDir, 'Default', 'DawnWebGPUCache'),
+    path.join(profileDir, 'Default', 'Service Worker', 'CacheStorage'),
+    path.join(profileDir, 'GrShaderCache'),
+    path.join(profileDir, 'ShaderCache'),
+    path.join(profileDir, 'GraphiteDawnCache')
+  ];
+  const cookieTargets = [
+    path.join(profileDir, 'Default', 'Network', 'Cookies'),
+    path.join(profileDir, 'Default', 'Network', 'Cookies-journal'),
+    path.join(profileDir, 'Default', 'Cookies'),
+    path.join(profileDir, 'Default', 'Cookies-journal'),
+    path.join(profileDir, 'cookies.staged.json')
+  ];
+  const extTargets = [
+    path.join(profileDir, 'stealth-ext'),
+    path.join(profileDir, 'Default', 'Extensions')
+  ];
+
+  const totalBytes = getDirSizeBytes(profileDir);
+  const cacheBytes = cacheDirs.reduce((acc, d) => acc + getDirSizeBytes(d), 0);
+  const cookiesBytes = cookieTargets.reduce((acc, d) => acc + getDirSizeBytes(d), 0);
+  const extensionsBytes = extTargets.reduce((acc, d) => acc + getDirSizeBytes(d), 0);
+  const otherBytes = Math.max(0, totalBytes - cacheBytes - cookiesBytes - extensionsBytes);
+
+  return {
+    ok: true,
+    profileId,
+    exists: true,
+    totalBytes,
+    cacheBytes,
+    cookiesBytes,
+    extensionsBytes,
+    otherBytes
+  };
+}
+
+function clearProfileCacheCore(profileId) {
+  if (!isValidProfileId(profileId)) return { ok: false, clearedBytes: 0, error: 'INVALID_ID' };
+  if (runningSnapshot().counts[profileId] > 0) {
+    return { ok: false, clearedBytes: 0, error: 'PROFILE_RUNNING' };
+  }
+  ensureDataDir();
+  const profileDir = path.join(PROFILES_STORAGE_DIR, profileId);
+  if (!fs.existsSync(profileDir)) return { ok: true, clearedBytes: 0 };
+  if (!isPathContainedInRealRoot(profileDir, PROFILES_STORAGE_DIR)) {
+    return { ok: false, clearedBytes: 0, error: 'SYMLINK_CONTAINMENT_BLOCKED' };
+  }
+
+  const cacheDirs = [
+    path.join(profileDir, 'Default', 'Cache'),
+    path.join(profileDir, 'Default', 'Code Cache'),
+    path.join(profileDir, 'Default', 'GPUCache'),
+    path.join(profileDir, 'Default', 'Media Cache'),
+    path.join(profileDir, 'Default', 'DawnGraphiteCache'),
+    path.join(profileDir, 'Default', 'DawnWebGPUCache'),
+    path.join(profileDir, 'Default', 'Service Worker', 'CacheStorage'),
+    path.join(profileDir, 'GrShaderCache'),
+    path.join(profileDir, 'ShaderCache'),
+    path.join(profileDir, 'GraphiteDawnCache')
+  ];
+
+  let clearedBytes = 0;
+  for (const target of cacheDirs) {
+    if (!isSafeDirToDelete(target) || !fs.existsSync(target)) continue;
+    clearedBytes += getDirSizeBytes(target);
+    safeRmSessionDir(target);
+  }
+  appendAuditLog('profile.clear_cache', { targetId: profileId, details: `Cleared ${clearedBytes} bytes` });
+  return { ok: true, clearedBytes };
+}
+
+function normalizeCookieRecord(raw) {
+  if (!isPlainObject(raw)) return null;
+  const name = String(raw.name || '').replace(/[\r\n\x00-\x1f\x7f]/g, '').trim().slice(0, 256);
+  const domain = String(raw.domain || raw.host || '').replace(/[\r\n\x00-\x1f\x7f\s]/g, '').trim().slice(0, 255);
+  if (!name || !domain || !/^[A-Za-z0-9._-]+$/.test(domain)) return null;
+  const value = String(raw.value != null ? raw.value : '').replace(/[\r\n\x00]/g, '').slice(0, 8192);
+  let cookiePath = String(raw.path || '/').replace(/[\r\n\x00-\x1f\x7f]/g, '').trim().slice(0, 512) || '/';
+  if (!cookiePath.startsWith('/')) cookiePath = '/' + cookiePath;
+  const secure = Boolean(raw.secure);
+  const httpOnly = Boolean(raw.httpOnly);
+  const rawSameSite = String(raw.sameSite || 'lax').toLowerCase();
+  const sameSite = ['no_restriction', 'none'].includes(rawSameSite)
+    ? 'no_restriction'
+    : (rawSameSite === 'strict' ? 'strict' : 'lax');
+  let expirationDate = null;
+  const rawExp = raw.expirationDate != null ? raw.expirationDate : raw.expires;
+  if (typeof rawExp === 'number' && Number.isFinite(rawExp) && rawExp > 0) {
+    expirationDate = Math.floor(rawExp);
+  } else if (typeof rawExp === 'string' && /^\d+(\.\d+)?$/.test(rawExp.trim()) && Number(rawExp) > 0) {
+    expirationDate = Math.floor(Number(rawExp));
+  }
+  return { domain, name, value, path: cookiePath, secure, httpOnly, sameSite, expirationDate };
+}
+
+function parseCookiesInput(rawContent, format = 'auto') {
+  if (typeof rawContent !== 'string' || !rawContent.trim()) {
+    return { ok: false, cookies: [], format: 'unknown', error: 'EMPTY_CONTENT' };
+  }
+  const trimmed = rawContent.trim();
+  const useJson = format === 'json' || (format === 'auto' && (trimmed.startsWith('[') || trimmed.startsWith('{')));
+
+  if (useJson) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      const list = Array.isArray(parsed) ? parsed : (isPlainObject(parsed) && Array.isArray(parsed.cookies) ? parsed.cookies : null);
+      if (!list) return { ok: false, cookies: [], format: 'json', error: 'INVALID_JSON_COOKIES' };
+      const cookies = list.slice(0, 5000).map(normalizeCookieRecord).filter(Boolean);
+      return { ok: true, cookies, format: 'json' };
+    } catch {
+      if (format === 'json') return { ok: false, cookies: [], format: 'json', error: 'INVALID_JSON_SYNTAX' };
+    }
+  }
+
+  // Netscape HTTP Cookie File format
+  const cookies = [];
+  const lines = trimmed.split(/\r?\n/);
+  for (const rawLine of lines) {
+    if (cookies.length >= 5000) break;
+    const line = rawLine.trim();
+    if (!line) continue;
+    let httpOnly = false;
+    let work = line;
+    if (work.startsWith('#HttpOnly_')) {
+      httpOnly = true;
+      work = work.slice('#HttpOnly_'.length);
+    } else if (work.startsWith('#')) {
+      continue;
+    }
+    const cols = work.split('\t');
+    if (cols.length < 7) continue;
+    const domain = cols[0].trim();
+    const cookiePath = cols[2].trim() || '/';
+    const secure = cols[3].trim().toUpperCase() === 'TRUE';
+    const expiresNum = parseInt(cols[4].trim(), 10);
+    const name = cols[5].trim();
+    const value = cols.slice(6).join('\t');
+    const norm = normalizeCookieRecord({
+      domain,
+      path: cookiePath,
+      secure,
+      httpOnly,
+      expirationDate: Number.isFinite(expiresNum) && expiresNum > 0 ? expiresNum : null,
+      name,
+      value
+    });
+    if (norm) cookies.push(norm);
+  }
+  if (cookies.length === 0) {
+    return { ok: false, cookies: [], format: 'netscape', error: 'NO_VALID_COOKIES_FOUND' };
+  }
+  return { ok: true, cookies, format: 'netscape' };
+}
+
+function serializeCookiesOutput(cookies, format = 'json') {
+  const list = Array.isArray(cookies) ? cookies : [];
+  const outFormat = format === 'netscape' ? 'netscape' : 'json';
+  if (outFormat === 'netscape') {
+    const lines = [
+      '# Netscape HTTP Cookie File',
+      '# Generated by jozmoz Private Browser Pro',
+      ''
+    ];
+    for (const c of list) {
+      const domain = (c.httpOnly ? '#HttpOnly_' : '') + c.domain;
+      const includeSub = c.domain.startsWith('.') ? 'TRUE' : 'FALSE';
+      const sec = c.secure ? 'TRUE' : 'FALSE';
+      const exp = (typeof c.expirationDate === 'number' && c.expirationDate > 0) ? Math.floor(c.expirationDate) : 0;
+      lines.push([domain, includeSub, c.path || '/', sec, exp, c.name, c.value || ''].join('\t'));
+    }
+    return lines.join('\n') + '\n';
+  }
+  return JSON.stringify(list, null, 2);
+}
+
+function importProfileCookiesCore(profileId, content, format = 'auto') {
+  if (!isValidProfileId(profileId)) return { ok: false, count: 0, error: 'INVALID_ID' };
+  const profiles = loadProfiles();
+  if (!profiles.some((x) => x.id === profileId)) return { ok: false, count: 0, error: 'NOT_FOUND' };
+
+  const parsed = parseCookiesInput(content, format);
+  if (!parsed.ok) return { ok: false, count: 0, format: parsed.format, error: parsed.error };
+
+  ensureDataDir();
+  const profileDir = path.join(PROFILES_STORAGE_DIR, profileId);
+  fs.mkdirSync(profileDir, { recursive: true });
+  writeJsonAtomic(path.join(profileDir, 'cookies.staged.json'), parsed.cookies);
+  writeJsonAtomic(path.join(profileDir, 'cookies.pending.json'), parsed.cookies);
+  appendAuditLog('profile.import_cookies', {
+    targetId: profileId,
+    details: `Imported ${parsed.cookies.length} cookies (${parsed.format})`
+  });
+  return { ok: true, count: parsed.cookies.length, format: parsed.format };
+}
+
+function exportProfileCookiesCore(profileId, format = 'json') {
+  if (!isValidProfileId(profileId)) return { ok: false, count: 0, content: '', error: 'INVALID_ID' };
+  ensureDataDir();
+  const profileDir = path.join(PROFILES_STORAGE_DIR, profileId);
+  const stagedFile = path.join(profileDir, 'cookies.staged.json');
+  let cookies = [];
+  let source = 'empty';
+  try {
+    if (fs.existsSync(stagedFile)) {
+      const parsed = JSON.parse(fs.readFileSync(stagedFile, 'utf8'));
+      if (Array.isArray(parsed)) {
+        cookies = parsed.map(normalizeCookieRecord).filter(Boolean);
+        source = 'staged';
+      }
+    }
+  } catch { }
+  const outFormat = format === 'netscape' ? 'netscape' : 'json';
+  const content = serializeCookiesOutput(cookies, outFormat);
+  appendAuditLog('profile.export_cookies', {
+    targetId: profileId,
+    details: `Exported ${cookies.length} cookies (${outFormat})`
+  });
+  return { ok: true, format: outFormat, count: cookies.length, content, source };
+}
+
+/* -------------------- Bulk Profile Operations -------------------- */
+
+function bulkUpdateProfilesCore(ids, updates) {
+  if (!Array.isArray(ids)) return { ok: false, updated: 0, error: 'INVALID_IDS' };
+  if (hasProtoKeys(updates)) return { ok: false, updated: 0, error: 'INVALID_PAYLOAD' };
+  const idSet = new Set(ids.filter((id) => isValidProfileId(id)));
+  if (idSet.size === 0) return { ok: false, updated: 0, error: 'NO_VALID_IDS' };
+  const src = isPlainObject(updates) ? stripProtoKeys(updates) : {};
+  const profiles = loadProfiles();
+  let updated = 0;
+  for (const p of profiles) {
+    if (!idSet.has(p.id)) continue;
+    if (typeof src.group === 'string') p.group = cleanGroup(src.group);
+    if (typeof src.status === 'string') p.status = cleanStatus(src.status);
+    if ('pinned' in src) p.pinned = Boolean(src.pinned);
+    if ('saveData' in src) p.saveData = src.saveData !== false;
+    if ('tags' in src) p.tags = cleanTags(src.tags);
+    if ('proxy' in src) p.proxy = cleanProxy(src.proxy);
+    updated++;
+  }
+  if (updated > 0) {
+    saveProfiles(profiles);
+    appendAuditLog('profiles.bulk_update', { details: `Updated ${updated} profiles` });
+  }
+  return { ok: true, updated, profiles };
+}
+
+async function bulkDeleteProfilesCore(ids) {
+  if (!Array.isArray(ids)) return { ok: false, deleted: 0, error: 'INVALID_IDS' };
+  const validIds = Array.from(new Set(ids.filter((id) => isValidProfileId(id))));
+  if (validIds.length === 0) return { ok: false, deleted: 0, error: 'NO_VALID_IDS' };
+  const idSet = new Set(validIds);
+  for (const pid of validIds) {
+    await stopProfileAsync(pid);
+  }
+  const existing = loadProfiles();
+  const remaining = existing.filter((x) => !idSet.has(x.id));
+  const deleted = existing.length - remaining.length;
+  saveProfiles(remaining);
+  for (const pid of validIds) {
+    try {
+      ensureDataDir();
+      const persistent = path.join(PROFILES_STORAGE_DIR, pid);
+      if (fs.existsSync(persistent)) await safeRmSessionDirAsync(persistent);
+      if (fs.existsSync(SESSIONS_DIR)) {
+        for (const name of fs.readdirSync(SESSIONS_DIR)) {
+          if (name.startsWith(`session-${pid}-`)) await safeRmSessionDirAsync(path.join(SESSIONS_DIR, name));
+        }
+      }
+      const legacy = path.join(LEGACY_PROFILES_DIR, pid);
+      if (fs.existsSync(legacy)) safeRmSessionDir(legacy);
+    } catch { }
+  }
+  appendAuditLog('profiles.bulk_delete', { details: `Deleted ${deleted} profiles` });
+  return { ok: true, deleted };
+}
+
+async function bulkLaunchProfilesCore(ids) {
+  if (!Array.isArray(ids)) return { ok: false, launched: [], failed: [], error: 'INVALID_IDS' };
+  const validIds = Array.from(new Set(ids.filter((id) => isValidProfileId(id)))).slice(0, 20);
+  const profiles = loadProfiles();
+  const launched = [];
+  const failed = [];
+  let changed = false;
+
+  for (const pid of validIds) {
+    const p = profiles.find((x) => x.id === pid);
+    if (!p) {
+      failed.push({ id: pid, error: 'NOT_FOUND' });
+      continue;
+    }
+    const res = await launchProfile(p);
+    if (res && res.ok) {
+      p.lastLaunched = Date.now();
+      changed = true;
+      launched.push(pid);
+    } else {
+      failed.push({ id: pid, error: (res && res.error) || 'LAUNCH_FAILED' });
+    }
+  }
+  if (changed) saveProfiles(profiles);
+  appendAuditLog('profiles.bulk_launch', { details: `Launched ${launched.length}, failed ${failed.length}` });
+  return { ok: true, launched, failed };
+}
+
+async function bulkStopProfilesCore(ids) {
+  if (!Array.isArray(ids)) return { ok: false, stopped: 0, error: 'INVALID_IDS' };
+  const validIds = Array.from(new Set(ids.filter((id) => isValidProfileId(id))));
+  let stopped = 0;
+  for (const pid of validIds) {
+    stopped += await stopProfileAsync(pid);
+  }
+  appendAuditLog('profiles.bulk_stop', { details: `Stopped ${stopped} instances` });
+  return { ok: true, stopped };
+}
+
+/* -------------------- Proxy Manager Pro -------------------- */
+
+function parseSingleProxySpec(spec, defaultType = 'http') {
+  const defType = defaultType === 'socks5' ? 'socks5' : 'http';
+  const line = String(spec || '').trim();
+  if (!line || line.startsWith('#')) return null;
+
+  const isValidPortStr = (s) => {
+    const str = String(s || '').trim();
+    if (!/^\d{1,5}$/.test(str)) return false;
+    const p = parseInt(str, 10);
+    return p >= 1 && p <= 65535;
+  };
+  const tryDecode = (s) => {
+    try { return decodeURIComponent(s); } catch { return s; }
+  };
+  const tryParseHostPort = (raw) => {
+    const cleaned = String(raw || '').replace(/\/.*$/, '').trim();
+    if (!cleaned || /\s/.test(cleaned)) return null;
+    if (cleaned.startsWith('[')) {
+      const endB = cleaned.indexOf(']:');
+      if (endB === -1) return null;
+      const h = cleaned.slice(1, endB);
+      const pStr = cleaned.slice(endB + 2);
+      if (!h || !isValidPortStr(pStr)) return null;
+      return { host: `[${h}]`, port: parseInt(pStr, 10) };
+    }
+    const cIdx = cleaned.indexOf(':');
+    if (cIdx <= 0 || cleaned.indexOf(':', cIdx + 1) !== -1) return null;
+    const h = cleaned.slice(0, cIdx);
+    const pStr = cleaned.slice(cIdx + 1);
+    if (!isValidPortStr(pStr)) return null;
+    return { host: h, port: parseInt(pStr, 10) };
+  };
+
+  let item = null;
+  try {
+    let type = defType;
+    let explicitProto = '';
+    let body = line;
+    const slashProto = body.match(/^(https?|socks5h?|socks4a?|socks):\/\/(.+)$/i);
+    if (slashProto) {
+      explicitProto = slashProto[1].toLowerCase();
+      type = explicitProto.startsWith('socks') ? 'socks5' : 'http';
+      body = slashProto[2].trim();
+    } else {
+      const colonProto = body.match(/^(https?|socks5h?|socks):(?=\S+:\d+)/i);
+      if (colonProto) {
+        explicitProto = colonProto[1].toLowerCase();
+        type = explicitProto.startsWith('socks') ? 'socks5' : 'http';
+        body = body.slice(colonProto[0].length).trim();
+      }
+    }
+
+    // 1. user:pass@host:port OR host:port@user:pass
+    if (!item && body.includes('@')) {
+      const atIdx = body.lastIndexOf('@');
+      const left = body.slice(0, atIdx);
+      const right = body.slice(atIdx + 1);
+      const rightTarget = tryParseHostPort(right);
+      const leftTarget = rightTarget ? null : tryParseHostPort(left);
+      if (rightTarget) {
+        const colonIdx = left.indexOf(':');
+        const username = tryDecode(colonIdx >= 0 ? left.slice(0, colonIdx) : left);
+        const password = tryDecode(colonIdx >= 0 ? left.slice(colonIdx + 1) : '');
+        item = cleanSavedProxyItem({ type, host: rightTarget.host, port: rightTarget.port, username, password });
+      } else if (leftTarget) {
+        const colonIdx = right.indexOf(':');
+        const username = tryDecode(colonIdx >= 0 ? right.slice(0, colonIdx) : right);
+        const password = tryDecode(colonIdx >= 0 ? right.slice(colonIdx + 1) : '');
+        item = cleanSavedProxyItem({ type, host: leftTarget.host, port: leftTarget.port, username, password });
+      } else if (explicitProto && !right.includes(':') && !/\s/.test(right.replace(/\/.*$/, ''))) {
+        const colonIdx = left.indexOf(':');
+        const hostOnly = right.replace(/\/.*$/, '');
+        const defPort = explicitProto === 'https' ? 443 : (type === 'socks5' ? 1080 : 80);
+        item = cleanSavedProxyItem({
+          type,
+          host: hostOnly,
+          port: defPort,
+          username: tryDecode(colonIdx >= 0 ? left.slice(0, colonIdx) : left),
+          password: tryDecode(colonIdx >= 0 ? left.slice(colonIdx + 1) : '')
+        });
+      }
+    }
+
+    // 2. Bracketed IPv6: [2001:db8::1]:8080[:user:pass]
+    if (!item && body.startsWith('[')) {
+      const m6 = body.match(/^(\[[^\]]+\]):(\d{1,5})(?::([^:]*):(.*))?\/?$/);
+      if (m6 && isValidPortStr(m6[2])) {
+        item = cleanSavedProxyItem({
+          type,
+          host: m6[1],
+          port: m6[2],
+          username: m6[3] ? tryDecode(m6[3]) : '',
+          password: m6[4] ? tryDecode(m6[4]) : ''
+        });
+      }
+    }
+
+    // 3. Colon-separated: host:port, host:port:user, host:port:user:pass, or user:pass:host:port
+    if (!item && body.includes(':') && !/\s/.test(body)) {
+      const parts = body.split(':');
+      if (parts.length === 2) {
+        const pClean = parts[1].replace(/\/.*$/, '');
+        if (isValidPortStr(pClean)) {
+          item = cleanSavedProxyItem({ type, host: parts[0], port: pClean });
+        }
+      } else if (parts.length === 3 && isValidPortStr(parts[1])) {
+        item = cleanSavedProxyItem({
+          type,
+          host: parts[0],
+          port: parts[1],
+          username: tryDecode(parts[2]),
+          password: ''
+        });
+      } else if (parts.length >= 4) {
+        if (isValidPortStr(parts[1])) {
+          item = cleanSavedProxyItem({
+            type,
+            host: parts[0],
+            port: parts[1],
+            username: tryDecode(parts[2]),
+            password: tryDecode(parts.slice(3).join(':'))
+          });
+        } else {
+          const lastClean = parts[parts.length - 1].replace(/\/.*$/, '');
+          if (isValidPortStr(lastClean)) {
+            item = cleanSavedProxyItem({
+              type,
+              host: parts[parts.length - 2],
+              port: lastClean,
+              username: tryDecode(parts[0]),
+              password: tryDecode(parts.slice(1, -2).join(':'))
+            });
+          }
+        }
+      }
+    }
+
+    // 4. Whitespace/semicolon/comma delimited: host port [user pass]
+    if (!item) {
+      const tokens = body.replace(/\/.*$/, '').split(/[\s,;]+/).filter(Boolean);
+      if (tokens.length === 2 && isValidPortStr(tokens[1])) {
+        item = cleanSavedProxyItem({ type, host: tokens[0], port: tokens[1] });
+      } else if (tokens.length === 4 && isValidPortStr(tokens[1])) {
+        item = cleanSavedProxyItem({ type, host: tokens[0], port: tokens[1], username: tokens[2], password: tokens[3] });
+      }
+    }
+
+    // 5. Explicit protocol with host only (http://example.com[/])
+    if (!item && explicitProto && !body.includes(':')) {
+      const hostOnly = body.replace(/\/.*$/, '');
+      if (hostOnly && !/\s/.test(hostOnly)) {
+        const defPort = explicitProto === 'https' ? 443 : (type === 'socks5' ? 1080 : 80);
+        item = cleanSavedProxyItem({ type, host: hostOnly, port: defPort });
+      }
+    }
+  } catch {
+    item = null;
+  }
+  return item;
+}
+
+function parseProxyLines(rawText, defaultType = 'http', namePrefix = '') {
+  const cleanPrefix = String(namePrefix || '').replace(/[\x00-\x1f\x7f\r\n]/g, '').trim().slice(0, 72);
+  const lines = String(rawText || '').split(/\r?\n/);
+  const parsed = [];
+  let invalid = 0;
+
+  for (const rawLine of lines) {
+    if (parsed.length >= 1000) break;
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+
+    let item = null;
+    if (line.includes('|')) {
+      const pipeIdx = line.indexOf('|');
+      const left = line.slice(0, pipeIdx).trim();
+      const right = line.slice(pipeIdx + 1).trim();
+      const asRightProxy = parseSingleProxySpec(right, defaultType);
+      if (asRightProxy) {
+        asRightProxy.name = left.replace(/[\x00-\x1f\x7f\r\n]/g, '').trim().slice(0, 80);
+        item = asRightProxy;
+      } else {
+        const asLeftProxy = parseSingleProxySpec(left, defaultType);
+        if (asLeftProxy) {
+          asLeftProxy.name = right.replace(/[\x00-\x1f\x7f\r\n]/g, '').trim().slice(0, 80);
+          item = asLeftProxy;
+        }
+      }
+    } else {
+      item = parseSingleProxySpec(line, defaultType);
+    }
+
+    if (item) parsed.push(item);
+    else invalid++;
+  }
+
+  if (cleanPrefix && parsed.length > 0) {
+    const unnamed = parsed.filter((x) => !x.name);
+    if (unnamed.length === 1) {
+      unnamed[0].name = cleanPrefix;
+    } else {
+      unnamed.forEach((x, idx) => {
+        x.name = `${cleanPrefix} #${idx + 1}`.slice(0, 80);
+      });
+    }
+  }
+  return { parsed, invalid };
+}
+
+function bulkImportProxiesCore(rawText, defaultType = 'http', namePrefix = '') {
+  const { parsed, invalid } = parseProxyLines(rawText, defaultType, namePrefix);
+  const existing = loadProxies();
+  const seen = new Set(existing.map((pr) => `${pr.type}:${pr.host}:${pr.port}:${pr.username || ''}`));
+  let added = 0;
+  let duplicates = 0;
+
+  for (const item of parsed) {
+    if (existing.length >= 1000) break;
+    const key = `${item.type}:${item.host}:${item.port}:${item.username || ''}`;
+    if (seen.has(key)) {
+      duplicates++;
+      continue;
+    }
+    seen.add(key);
+    existing.push(item);
+    added++;
+  }
+  saveProxies(existing);
+  appendAuditLog('proxies.bulk_import', { details: `Added ${added}, duplicates ${duplicates}, invalid ${invalid}` });
+  return { ok: true, added, duplicates, invalid, proxies: existing };
+}
+
+function cleanupDeadProxiesCore() {
+  const existing = loadProxies();
+  const aliveOrUntested = existing.filter((pr) => pr && pr.status !== 'dead');
+  const removed = existing.length - aliveOrUntested.length;
+  saveProxies(aliveOrUntested);
+  appendAuditLog('proxies.cleanup_dead', { details: `Removed ${removed} dead proxies` });
+  return { ok: true, removed, remaining: aliveOrUntested.length, proxies: aliveOrUntested };
+}
+
+function assignProxiesBulkCore(profileIds, proxyRef, mode = 'single') {
+  if (!Array.isArray(profileIds)) return { ok: false, updated: 0, error: 'INVALID_IDS' };
+  const idSet = new Set(profileIds.filter((id) => isValidProfileId(id)));
+  if (idSet.size === 0) return { ok: false, updated: 0, error: 'NO_VALID_IDS' };
+
+  const savedProxies = loadProxies();
+  const byId = new Map(savedProxies.map((pr) => [pr.id, pr]));
+  const profiles = loadProfiles();
+
+  const resolveProxyObj = (ref) => {
+    if (!ref || ref === 'clear') return null;
+    if (typeof ref === 'string') {
+      const found = byId.get(ref);
+      return found ? cleanProxy({ ...found, enabled: true }) : null;
+    }
+    if (isPlainObject(ref)) {
+      return cleanProxy({ ...stripProtoKeys(ref), enabled: true });
+    }
+    return null;
+  };
+
+  let pool = [];
+  if (mode === 'clear' || proxyRef === null || proxyRef === 'clear') {
+    pool = [null];
+  } else if (Array.isArray(proxyRef)) {
+    pool = proxyRef.map(resolveProxyObj).filter(Boolean);
+    if (pool.length === 0) return { ok: false, updated: 0, error: 'NO_VALID_PROXIES' };
+  } else {
+    const single = resolveProxyObj(proxyRef);
+    if (!single) return { ok: false, updated: 0, error: 'INVALID_PROXY' };
+    pool = [single];
+  }
+
+  let updated = 0;
+  let rrIdx = 0;
+  for (const p of profiles) {
+    if (!idSet.has(p.id)) continue;
+    const assigned = pool[rrIdx % pool.length];
+    p.proxy = assigned ? { ...assigned } : null;
+    rrIdx++;
+    updated++;
+  }
+  saveProfiles(profiles);
+  appendAuditLog('proxies.assign_bulk', { details: `Assigned proxy (${mode}) to ${updated} profiles` });
+  return { ok: true, updated };
+}
+
+/* -------------------- Optional Local Automation API (Loopback Only) -------------------- */
+
+const DEFAULT_API_PORT = 39145;
+let automationApiServer = null;
+let automationApiPort = DEFAULT_API_PORT;
+
+function loadApiConfig() {
+  ensureDataDir();
+  const defaultCfg = { enabled: false, port: DEFAULT_API_PORT, token: '' };
+  try {
+    if (!fs.existsSync(API_CONFIG_FILE)) return defaultCfg;
+    const parsed = JSON.parse(fs.readFileSync(API_CONFIG_FILE, 'utf8'));
+    if (!isPlainObject(parsed)) return defaultCfg;
+    const port = parseInt(parsed.port, 10);
+    const validPort = (Number.isInteger(port) && port >= 1024 && port <= 65535) ? port : DEFAULT_API_PORT;
+    let token = typeof parsed.token === 'string' ? decryptSecret(parsed.token) : '';
+    if (!token || token.length < 32) token = '';
+    return { enabled: parsed.enabled === true, port: validPort, token };
+  } catch {
+    return defaultCfg;
+  }
+}
+
+function saveApiConfig(cfg) {
+  ensureDataDir();
+  const toSave = {
+    enabled: Boolean(cfg.enabled),
+    port: cfg.port || DEFAULT_API_PORT,
+    token: cfg.token ? encryptSecret(cfg.token) : ''
+  };
+  writeJsonAtomic(API_CONFIG_FILE, toSave);
+}
+
+function ensureApiToken(cfg) {
+  if (cfg.token && cfg.token.length >= 32) return cfg.token;
+  cfg.token = crypto.randomBytes(32).toString('hex');
+  saveApiConfig(cfg);
+  return cfg.token;
+}
+
+function verifyBearerToken(authHeader, expectedToken) {
+  if (typeof authHeader !== 'string' || !expectedToken) return false;
+  const m = authHeader.match(/^Bearer\s+(.+)$/i);
+  if (!m) return false;
+  const provided = m[1].trim();
+  const h1 = crypto.createHash('sha256').update(provided, 'utf8').digest();
+  const h2 = crypto.createHash('sha256').update(expectedToken, 'utf8').digest();
+  return crypto.timingSafeEqual(h1, h2);
+}
+
+function redactProfileForApi(p) {
+  if (!p || typeof p !== 'object') return p;
+  const copy = { ...p };
+  if (copy.proxy && typeof copy.proxy === 'object') {
+    copy.proxy = {
+      ...copy.proxy,
+      password: '',
+      hasAuth: Boolean(copy.proxy.username || copy.proxy.password)
+    };
+  }
+  return copy;
+}
+
+function isAllowedApiHostHeader(hostHeader, port) {
+  if (typeof hostHeader !== 'string' || !hostHeader.trim()) return false;
+  const h = hostHeader.trim().toLowerCase();
+  return h === `127.0.0.1:${port}` || h === `localhost:${port}`;
+}
+
+function stopAutomationApiServer() {
+  if (!automationApiServer) return Promise.resolve();
+  const srv = automationApiServer;
+  automationApiServer = null;
+  return new Promise((resolve) => {
+    try {
+      srv.close(() => resolve());
+    } catch {
+      resolve();
+    }
+  });
+}
+
+function startAutomationApiServer(port = DEFAULT_API_PORT) {
+  return new Promise(async (resolve, reject) => {
+    await stopAutomationApiServer();
+    const cfg = loadApiConfig();
+    ensureApiToken(cfg);
+    const validPort = (Number.isInteger(port) && port >= 1024 && port <= 65535) ? port : DEFAULT_API_PORT;
+
+    const srv = http.createServer(async (req, res) => {
+      if (!req.socket || !isLocalAddress(req.socket.remoteAddress)) {
+        if (req.socket) req.socket.destroy();
+        return;
+      }
+      const sendJson = (code, obj) => {
+        if (res.writableEnded) return;
+        res.writeHead(code, {
+          'Content-Type': 'application/json; charset=utf-8',
+          'X-Content-Type-Options': 'nosniff',
+          'Cache-Control': 'no-store'
+        });
+        res.end(JSON.stringify(obj));
+      };
+
+      // DNS-rebinding & CSRF defense: reject Origin headers and non-loopback Host headers
+      if (req.headers.origin !== undefined) {
+        return sendJson(403, { ok: false, error: 'ORIGIN_NOT_ALLOWED' });
+      }
+      const listenPort = (srv.address() && srv.address().port) || validPort;
+      if (!isAllowedApiHostHeader(req.headers.host, listenPort)) {
+        return sendJson(403, { ok: false, error: 'INVALID_HOST' });
+      }
+
+      // Enforce strict request body cap (64 KB)
+      const contentLen = parseInt(req.headers['content-length'] || '0', 10);
+      if (Number.isFinite(contentLen) && contentLen > 65536) {
+        return sendJson(413, { ok: false, error: 'PAYLOAD_TOO_LARGE' });
+      }
+      let bodyBytes = 0;
+      let bodyOverflow = false;
+      req.on('data', (chunk) => {
+        bodyBytes += chunk.length;
+        if (bodyBytes > 65536 && !bodyOverflow) {
+          bodyOverflow = true;
+          sendJson(413, { ok: false, error: 'PAYLOAD_TOO_LARGE' });
+          try { req.destroy(); } catch { }
+        }
+      });
+      if (bodyOverflow) return;
+
+      const latestCfg = loadApiConfig();
+      if (!verifyBearerToken(req.headers.authorization, latestCfg.token)) {
+        return sendJson(401, { ok: false, error: 'UNAUTHORIZED' });
+      }
+      if (isVaultLocked()) {
+        return sendJson(423, { ok: false, error: 'VAULT_LOCKED' });
+      }
+
+      let pathname = '/';
+      try {
+        pathname = new URL(req.url, 'http://127.0.0.1').pathname;
+      } catch {
+        return sendJson(400, { ok: false, error: 'BAD_REQUEST' });
+      }
+
+      if (req.method === 'GET' && pathname === '/api/v1/profiles') {
+        const profiles = loadProfiles().map(redactProfileForApi);
+        return sendJson(200, { ok: true, profiles });
+      }
+      if (req.method === 'GET' && pathname === '/api/v1/status') {
+        return sendJson(200, {
+          ok: true,
+          running: runningSnapshot(),
+          engine: getActiveEngineVersion().name
+        });
+      }
+
+      const launchMatch = pathname.match(/^\/api\/v1\/profiles\/([a-zA-Z0-9_-]{1,128})\/launch$/);
+      if (req.method === 'POST' && launchMatch) {
+        const pid = launchMatch[1];
+        const profiles = loadProfiles();
+        const p = profiles.find((x) => x.id === pid);
+        if (!p) return sendJson(404, { ok: false, error: 'NOT_FOUND' });
+        const result = await launchProfile(p);
+        if (result && result.ok) {
+          p.lastLaunched = Date.now();
+          saveProfiles(profiles);
+          appendAuditLog('api.profile_launch', { targetId: pid, targetName: p.name });
+          return sendJson(200, { ok: true, profileId: pid });
+        }
+        return sendJson(409, { ok: false, error: (result && result.error) || 'LAUNCH_FAILED' });
+      }
+
+      const stopMatch = pathname.match(/^\/api\/v1\/profiles\/([a-zA-Z0-9_-]{1,128})\/stop$/);
+      if (req.method === 'POST' && stopMatch) {
+        const pid = stopMatch[1];
+        const stopped = await stopProfileAsync(pid);
+        appendAuditLog('api.profile_stop', { targetId: pid, details: `Stopped ${stopped}` });
+        return sendJson(200, { ok: true, stopped });
+      }
+
+      return sendJson(404, { ok: false, error: 'NOT_FOUND' });
+    });
+
+    srv.once('error', (err) => {
+      if (automationApiServer === srv) automationApiServer = null;
+      reject(err);
+    });
+    srv.listen(validPort, '127.0.0.1', () => {
+      const addr = srv.address();
+      automationApiServer = srv;
+      automationApiPort = (addr && addr.port) || validPort;
+      resolve({ port: automationApiPort });
+    });
+  });
+}
+
+function getApiStatusCore() {
+  const cfg = loadApiConfig();
+  const runningSrv = !!(automationApiServer && automationApiServer.listening);
+  const actualPort = runningSrv && automationApiServer.address() ? automationApiServer.address().port : cfg.port;
+  return {
+    enabled: cfg.enabled,
+    running: runningSrv,
+    host: '127.0.0.1',
+    port: actualPort,
+    token: cfg.token,
+    url: `http://127.0.0.1:${actualPort}`
+  };
+}
+
+async function configureApiCore(config = {}) {
+  const inp = isPlainObject(config) ? config : {};
+  const cfg = loadApiConfig();
+  if ('enabled' in inp) cfg.enabled = inp.enabled === true;
+  if ('port' in inp) {
+    const p = parseInt(inp.port, 10);
+    if (!Number.isInteger(p) || p < 1024 || p > 65535) {
+      return { ok: false, ...getApiStatusCore(), error: 'INVALID_PORT' };
+    }
+    cfg.port = p;
+  }
+  ensureApiToken(cfg);
+  saveApiConfig(cfg);
+  try {
+    if (cfg.enabled) {
+      await startAutomationApiServer(cfg.port);
+    } else {
+      await stopAutomationApiServer();
+    }
+    appendAuditLog('api.configured', { level: 'security', details: `enabled=${cfg.enabled}, port=${cfg.port}` });
+    return { ok: true, ...getApiStatusCore() };
+  } catch (err) {
+    return { ok: false, ...getApiStatusCore(), error: String((err && err.message) || err) };
+  }
+}
+
+function rotateApiTokenCore() {
+  const cfg = loadApiConfig();
+  cfg.token = crypto.randomBytes(32).toString('hex');
+  saveApiConfig(cfg);
+  appendAuditLog('api.token_rotated', { level: 'security' });
+  return { ok: true, token: cfg.token };
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     downloadChromium,
     findChromiumBinary,
+    discoverBrowsers,
+    detectBrowserBinaryInfo,
+    getActiveEngineVersion,
     loadProfiles,
     saveProfiles,
+    loadProxies,
+    saveProxies,
     generateSmartFingerprint,
-    createProxyBridge
+    cleanFingerprint,
+    cleanProxy,
+    cleanSavedProxyItem,
+    buildStealthScript,
+    createProxyBridge,
+    writeJsonAtomic,
+    restoreLatestBackup,
+    isBlockedDestinationHost,
+    isAllowedBridgeTarget,
+    validateBridgeTargetAsync,
+    validateExtensionDir,
+    getProfileStorageInfoCore,
+    clearProfileCacheCore,
+    parseCookiesInput,
+    serializeCookiesOutput,
+    importProfileCookiesCore,
+    exportProfileCookiesCore,
+    getVaultStatusCore,
+    setVaultPasswordCore,
+    unlockVaultCore,
+    lockVaultCore,
+    disableVaultCore,
+    isVaultLocked,
+    exportVaultBundleCore,
+    importVaultBundleCore,
+    appendAuditLog,
+    listAuditLogsCore,
+    clearAuditLogsCore,
+    parseProxyLines,
+    bulkImportProxiesCore,
+    cleanupDeadProxiesCore,
+    assignProxiesBulkCore,
+    bulkUpdateProfilesCore,
+    bulkDeleteProfilesCore,
+    bulkLaunchProfilesCore,
+    bulkStopProfilesCore,
+    getApiStatusCore,
+    configureApiCore,
+    rotateApiTokenCore,
+    stopAutomationApiServer,
+    isAllowedSessionPermission,
+    isSafeDirToDelete,
+    isPathContainedInRealRoot
   };
 }
 
@@ -2797,21 +5338,28 @@ if (typeof module !== 'undefined' && module.exports) {
 
 if (ipcMain && typeof ipcMain.handle === 'function') {
   ipcMain.handle('profiles:list', (e) => {
-    if (!isTrustedSender(e)) return [];
+    if (!isTrustedSender(e) || isVaultLocked()) return [];
     return loadProfiles();
   });
 
   ipcMain.handle('profiles:create', (e, p) => {
-    if (!isTrustedSender(e)) return null;
-    const src = (p && typeof p === 'object') ? p : {};
+    if (!isTrustedSender(e) || isVaultLocked()) return null;
+    if (hasProtoKeys(p)) return null;
+    const src = isPlainObject(p) ? stripProtoKeys(p) : {};
     const profiles = loadProfiles();
     // Cap the number of profiles to prevent resource exhaustion of disk/CPU
     if (profiles.length >= 200) return null;
+    const startupUrls = cleanStartupUrls(src.startupUrls, src.startupUrl);
     const profile = {
       id: 'p' + Date.now().toString(36) + crypto.randomBytes(3).toString('hex'),
       name: cleanName(src.name),
       color: cleanColor(src.color),
-      startupUrl: cleanStartupUrl(src.startupUrl),
+      group: cleanGroup(src.group),
+      status: cleanStatus(src.status),
+      pinned: Boolean(src.pinned),
+      startupUrl: startupUrls[0] || '',
+      startupUrls,
+      customExtensions: cleanCustomExtensions(src.customExtensions, true),
       proxy: cleanProxy(src.proxy),
       fingerprint: cleanFingerprint(src.fingerprint),
       saveData: src.saveData !== false,
@@ -2822,71 +5370,96 @@ if (ipcMain && typeof ipcMain.handle === 'function') {
     };
     profiles.push(profile);
     saveProfiles(profiles);
+    appendAuditLog('profile.created', { targetId: profile.id, targetName: profile.name });
     return profile;
   });
 
   ipcMain.handle('profiles:update', (e, id, updates) => {
-    if (!isTrustedSender(e)) return null;
+    if (!isTrustedSender(e) || isVaultLocked()) return null;
     const pid = String(id || '');
-    if (!isValidProfileId(pid)) return null;
-    const src = (updates && typeof updates === 'object') ? updates : {};
+    if (!isValidProfileId(pid) || hasProtoKeys(updates)) return null;
+    const src = isPlainObject(updates) ? stripProtoKeys(updates) : {};
     const profiles = loadProfiles();
     const idx = profiles.findIndex((x) => x.id === pid);
     if (idx === -1) return null;
     if (typeof src.name === 'string') profiles[idx].name = cleanName(src.name);
     if (typeof src.color === 'string') profiles[idx].color = cleanColor(src.color);
-    if (typeof src.startupUrl === 'string') profiles[idx].startupUrl = cleanStartupUrl(src.startupUrl);
+    if (typeof src.group === 'string') profiles[idx].group = cleanGroup(src.group);
+    if (typeof src.status === 'string') profiles[idx].status = cleanStatus(src.status);
+    if ('pinned' in src) profiles[idx].pinned = Boolean(src.pinned);
+    if ('startupUrls' in src || typeof src.startupUrl === 'string') {
+      const mergedUrls = cleanStartupUrls(
+        'startupUrls' in src ? src.startupUrls : null,
+        typeof src.startupUrl === 'string' ? src.startupUrl : profiles[idx].startupUrl
+      );
+      profiles[idx].startupUrls = mergedUrls;
+      profiles[idx].startupUrl = mergedUrls[0] || '';
+    }
+    if ('customExtensions' in src) {
+      profiles[idx].customExtensions = cleanCustomExtensions(src.customExtensions, true);
+    }
     if ('proxy' in src) profiles[idx].proxy = cleanProxy(src.proxy);
     if ('fingerprint' in src) profiles[idx].fingerprint = cleanFingerprint(src.fingerprint);
     if ('saveData' in src) profiles[idx].saveData = src.saveData !== false;
     if ('tags' in src) profiles[idx].tags = cleanTags(src.tags);
     if ('notes' in src) profiles[idx].notes = cleanNotes(src.notes);
     saveProfiles(profiles);
+    appendAuditLog('profile.updated', { targetId: pid, targetName: profiles[idx].name });
     return profiles[idx];
   });
 
-  ipcMain.handle('profiles:delete', (e, id) => {
-    if (!isTrustedSender(e)) return false;
+  ipcMain.handle('profiles:delete', async (e, id) => {
+    if (!isTrustedSender(e) || isVaultLocked()) return false;
     const pid = String(id || '');
     if (!isValidProfileId(pid)) return false;
-    stopProfile(pid);
-    saveProfiles(loadProfiles().filter((x) => x.id !== pid));
+    await stopProfileAsync(pid);
+    const all = loadProfiles();
+    const removed = all.find((x) => x.id === pid);
+    saveProfiles(all.filter((x) => x.id !== pid));
     try {
       ensureDataDir();
       const persistent = path.join(PROFILES_STORAGE_DIR, pid);
-      if (fs.existsSync(persistent)) safeRmSessionDirAsync(persistent);
+      if (fs.existsSync(persistent)) await safeRmSessionDirAsync(persistent);
       if (fs.existsSync(SESSIONS_DIR)) {
         const entries = fs.readdirSync(SESSIONS_DIR);
         for (const name of entries) {
-          if (name.startsWith(`session-${pid}-`)) safeRmSessionDirAsync(path.join(SESSIONS_DIR, name));
+          if (name.startsWith(`session-${pid}-`)) await safeRmSessionDirAsync(path.join(SESSIONS_DIR, name));
         }
       }
       const legacy = path.join(LEGACY_PROFILES_DIR, pid);
       if (fs.existsSync(legacy)) safeRmSessionDir(legacy);
     } catch { }
+    appendAuditLog('profile.deleted', { targetId: pid, targetName: removed ? removed.name : undefined });
     return true;
   });
 
   ipcMain.handle('profiles:clone', (e, id) => {
-    if (!isTrustedSender(e)) return null;
+    if (!isTrustedSender(e) || isVaultLocked()) return null;
     const pid = String(id || '');
     if (!isValidProfileId(pid)) return null;
     const profiles = loadProfiles();
     if (profiles.length >= 200) return null;
     const p = profiles.find((x) => x.id === pid);
     if (!p) return null;
+    const cloneUrls = cleanStartupUrls(p.startupUrls, p.startupUrl);
     const clone = {
       id: 'p' + Date.now().toString(36) + crypto.randomBytes(3).toString('hex'),
-      name: cleanName(p.name + ' (کپی)'),
+      name: cleanName(p.name + ' (Copy)'),
       color: cleanColor(p.color),
-      startupUrl: cleanStartupUrl(p.startupUrl),
+      group: cleanGroup(p.group),
+      status: 'ready',
+      pinned: false,
+      startupUrl: cloneUrls[0] || '',
+      startupUrls: cloneUrls,
+      customExtensions: cleanCustomExtensions(p.customExtensions, true),
       proxy: p.proxy ? JSON.parse(JSON.stringify(p.proxy)) : null,
       fingerprint: generateSmartFingerprint(p.fingerprint ? {
         os: p.fingerprint.os,
         timezone: p.fingerprint.timezone,
         language: p.fingerprint.language,
         captchaSafe: p.fingerprint.captchaSafe !== false,
-        webrtcPolicy: p.fingerprint.webrtcPolicy
+        webrtcPolicy: p.fingerprint.webrtcPolicy,
+        dnsProtection: p.fingerprint.dnsProtection !== false
       } : {}),
       saveData: p.saveData !== false,
       tags: Array.isArray(p.tags) ? [...p.tags] : [],
@@ -2896,7 +5469,177 @@ if (ipcMain && typeof ipcMain.handle === 'function') {
     };
     profiles.unshift(clone);
     saveProfiles(profiles);
+    appendAuditLog('profile.cloned', { targetId: clone.id, targetName: clone.name, details: `From ${pid}` });
     return clone;
+  });
+
+  ipcMain.handle('profiles:bulkUpdate', (e, ids, updates) => {
+    if (!isTrustedSender(e)) return { ok: false, updated: 0, error: 'UNAUTHORIZED' };
+    if (isVaultLocked()) return { ok: false, updated: 0, error: 'VAULT_LOCKED' };
+    return bulkUpdateProfilesCore(ids, updates);
+  });
+
+  ipcMain.handle('profiles:bulkDelete', async (e, ids) => {
+    if (!isTrustedSender(e)) return { ok: false, deleted: 0, error: 'UNAUTHORIZED' };
+    if (isVaultLocked()) return { ok: false, deleted: 0, error: 'VAULT_LOCKED' };
+    return await bulkDeleteProfilesCore(ids);
+  });
+
+  ipcMain.handle('profiles:bulkLaunch', async (e, ids) => {
+    if (!isTrustedSender(e)) return { ok: false, launched: [], failed: [], error: 'UNAUTHORIZED' };
+    if (isVaultLocked()) return { ok: false, launched: [], failed: [], error: 'VAULT_LOCKED' };
+    return await bulkLaunchProfilesCore(ids);
+  });
+
+  ipcMain.handle('profiles:bulkStop', async (e, ids) => {
+    if (!isTrustedSender(e)) return { ok: false, stopped: 0, error: 'UNAUTHORIZED' };
+    if (isVaultLocked()) return { ok: false, stopped: 0, error: 'VAULT_LOCKED' };
+    return await bulkStopProfilesCore(ids);
+  });
+
+  ipcMain.handle('dialog:selectExtensionDir', async (e) => {
+    if (!isTrustedSender(e)) return { ok: false, error: 'UNAUTHORIZED' };
+    if (isVaultLocked()) return { ok: false, error: 'VAULT_LOCKED' };
+    if (!dialog || typeof dialog.showOpenDialog !== 'function') {
+      return { ok: false, error: 'DIALOG_UNAVAILABLE' };
+    }
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: 'Select Unpacked Chromium Extension Folder',
+      properties: ['openDirectory']
+    });
+    if (!res || res.canceled || !Array.isArray(res.filePaths) || !res.filePaths[0]) {
+      return { ok: false, canceled: true };
+    }
+    return validateExtensionDir(res.filePaths[0]);
+  });
+
+  ipcMain.handle('profile:storageInfo', (e, id) => {
+    if (!isTrustedSender(e)) return { ok: false, error: 'UNAUTHORIZED' };
+    if (isVaultLocked()) return { ok: false, error: 'VAULT_LOCKED' };
+    return getProfileStorageInfoCore(String(id || ''));
+  });
+
+  ipcMain.handle('profile:clearCache', (e, id) => {
+    if (!isTrustedSender(e)) return { ok: false, clearedBytes: 0, error: 'UNAUTHORIZED' };
+    if (isVaultLocked()) return { ok: false, clearedBytes: 0, error: 'VAULT_LOCKED' };
+    return clearProfileCacheCore(String(id || ''));
+  });
+
+  ipcMain.handle('profile:exportCookies', (e, id, format) => {
+    if (!isTrustedSender(e)) return { ok: false, count: 0, content: '', error: 'UNAUTHORIZED' };
+    if (isVaultLocked()) return { ok: false, count: 0, content: '', error: 'VAULT_LOCKED' };
+    return exportProfileCookiesCore(String(id || ''), format);
+  });
+
+  ipcMain.handle('profile:importCookies', (e, id, content, format) => {
+    if (!isTrustedSender(e)) return { ok: false, count: 0, error: 'UNAUTHORIZED' };
+    if (isVaultLocked()) return { ok: false, count: 0, error: 'VAULT_LOCKED' };
+    return importProfileCookiesCore(String(id || ''), content, format);
+  });
+
+  ipcMain.handle('vault:status', (e) => {
+    if (!isTrustedSender(e)) return { configured: false, locked: false };
+    return getVaultStatusCore();
+  });
+
+  ipcMain.handle('vault:setPassword', (e, password, currentPassword) => {
+    if (!isTrustedSender(e)) return { ok: false, error: 'UNAUTHORIZED' };
+    if (isVaultLocked()) return { ok: false, error: 'VAULT_LOCKED' };
+    return setVaultPasswordCore(password, currentPassword);
+  });
+
+  ipcMain.handle('vault:unlock', (e, password) => {
+    if (!isTrustedSender(e)) return { ok: false, locked: true, error: 'UNAUTHORIZED' };
+    return unlockVaultCore(password);
+  });
+
+  ipcMain.handle('vault:lock', (e) => {
+    if (!isTrustedSender(e)) return { ok: false, locked: false };
+    return lockVaultCore();
+  });
+
+  ipcMain.handle('vault:disable', (e, currentPassword) => {
+    if (!isTrustedSender(e)) return { ok: false, error: 'UNAUTHORIZED' };
+    if (isVaultLocked()) return { ok: false, error: 'VAULT_LOCKED' };
+    return disableVaultCore(currentPassword);
+  });
+
+  ipcMain.handle('vault:exportBundle', async (e, password, options) => {
+    if (!isTrustedSender(e)) return { ok: false, profileCount: 0, proxyCount: 0, error: 'UNAUTHORIZED' };
+    if (isVaultLocked()) return { ok: false, profileCount: 0, proxyCount: 0, error: 'VAULT_LOCKED' };
+    const opts = isPlainObject(options) ? stripProtoKeys(options) : {};
+    const res = exportVaultBundleCore(password, opts);
+    if (!res.ok) return res;
+    if (opts.saveViaDialog && dialog && typeof dialog.showSaveDialog === 'function') {
+      const dlg = await dialog.showSaveDialog(mainWindow, {
+        title: 'Export Encrypted jozmoz Bundle',
+        defaultPath: `jozmoz-vault-${new Date().toISOString().slice(0, 10)}.jozmoz`,
+        filters: [{ name: 'jozmoz Encrypted Bundle', extensions: ['jozmoz'] }]
+      });
+      if (!dlg || dlg.canceled || !dlg.filePath) {
+        return { ok: false, canceled: true, profileCount: 0, proxyCount: 0 };
+      }
+      fs.writeFileSync(dlg.filePath, res.envelopeJson, 'utf8');
+      return {
+        ok: true,
+        filePath: dlg.filePath,
+        profileCount: res.profileCount,
+        proxyCount: res.proxyCount
+      };
+    }
+    return {
+      ok: true,
+      bundleBase64: res.bundleBase64,
+      profileCount: res.profileCount,
+      proxyCount: res.proxyCount
+    };
+  });
+
+  ipcMain.handle('vault:importBundle', async (e, password, bundleInput) => {
+    if (!isTrustedSender(e)) return { ok: false, importedProfiles: 0, importedProxies: 0, error: 'UNAUTHORIZED' };
+    if (isVaultLocked()) return { ok: false, importedProfiles: 0, importedProxies: 0, error: 'VAULT_LOCKED' };
+    const inp = isPlainObject(bundleInput) ? stripProtoKeys(bundleInput) : {};
+    if (inp.openViaDialog && dialog && typeof dialog.showOpenDialog === 'function') {
+      const dlg = await dialog.showOpenDialog(mainWindow, {
+        title: 'Import Encrypted jozmoz Bundle',
+        properties: ['openFile'],
+        filters: [{ name: 'jozmoz Encrypted Bundle', extensions: ['jozmoz', 'json'] }]
+      });
+      if (!dlg || dlg.canceled || !Array.isArray(dlg.filePaths) || !dlg.filePaths[0]) {
+        return { ok: false, canceled: true, importedProfiles: 0, importedProxies: 0 };
+      }
+      inp.filePath = dlg.filePaths[0];
+    }
+    return importVaultBundleCore(password, inp);
+  });
+
+  ipcMain.handle('audit:list', (e, filter) => {
+    if (!isTrustedSender(e) || isVaultLocked()) return [];
+    return listAuditLogsCore(filter);
+  });
+
+  ipcMain.handle('audit:clear', (e) => {
+    if (!isTrustedSender(e)) return { ok: false };
+    if (isVaultLocked()) return { ok: false, error: 'VAULT_LOCKED' };
+    return clearAuditLogsCore();
+  });
+
+  ipcMain.handle('api:status', (e) => {
+    if (!isTrustedSender(e)) return { enabled: false, running: false, host: '127.0.0.1', port: DEFAULT_API_PORT, token: '', url: '' };
+    if (isVaultLocked()) return { enabled: false, running: false, host: '127.0.0.1', port: DEFAULT_API_PORT, token: '', url: '' };
+    return getApiStatusCore();
+  });
+
+  ipcMain.handle('api:configure', async (e, config) => {
+    if (!isTrustedSender(e)) return { ok: false, error: 'UNAUTHORIZED' };
+    if (isVaultLocked()) return { ok: false, error: 'VAULT_LOCKED' };
+    return await configureApiCore(config);
+  });
+
+  ipcMain.handle('api:rotateToken', (e) => {
+    if (!isTrustedSender(e)) return { ok: false, error: 'UNAUTHORIZED' };
+    if (isVaultLocked()) return { ok: false, error: 'VAULT_LOCKED' };
+    return rotateApiTokenCore();
   });
 
   function countryCodeToFlag(code) {
@@ -2952,7 +5695,8 @@ if (ipcMain && typeof ipcMain.handle === 'function') {
                 const country = data.country_name || 'Unknown';
                 const countryCode = (data.country_code || '').toUpperCase();
                 const flag = countryCodeToFlag(countryCode) || '🌐';
-                return done({ country, countryCode, flag });
+                const isp = data.org || '';
+                return done({ country, countryCode, flag, isp });
               }
             } catch { }
             done({ country: 'Unknown', countryCode: '', flag: '🌐' });
@@ -2984,7 +5728,14 @@ if (ipcMain && typeof ipcMain.handle === 'function') {
     }
     const cached = ipGeoCache.get(clean);
     if (cached && (Date.now() - cached.ts < 3600000)) {
-      return Promise.resolve({ country: cached.country, countryCode: cached.countryCode, flag: cached.flag, timezone: cached.timezone || null, city: cached.city || '' });
+      return Promise.resolve({
+        country: cached.country,
+        countryCode: cached.countryCode,
+        flag: cached.flag,
+        timezone: cached.timezone || null,
+        city: cached.city || '',
+        isp: cached.isp || ''
+      });
     }
 
     return new Promise((resolve) => {
@@ -3019,7 +5770,8 @@ if (ipcMain && typeof ipcMain.handle === 'function') {
               const flag = (data.flag && data.flag.emoji) ? data.flag.emoji : (countryCodeToFlag(countryCode) || '🌐');
               const timezone = (data.timezone && data.timezone.id) ? data.timezone.id : null;
               const city = data.city || '';
-              return finish({ country, countryCode, flag, timezone, city });
+              const isp = (data.connection && data.connection.isp) ? data.connection.isp : '';
+              return finish({ country, countryCode, flag, timezone, city, isp });
             }
           } catch { }
           resolveFallbackIpCountry(clean).then(finish);
@@ -3039,169 +5791,167 @@ if (ipcMain && typeof ipcMain.handle === 'function') {
     });
   }
 
-  function sendSocks5TestConnect(socket, host, port) {
-    const hostBuf = Buffer.from(host, 'utf8');
-    socket.write(Buffer.concat([
-      Buffer.from([0x05, 0x01, 0x00, 0x03, hostBuf.length]),
-      hostBuf,
-      Buffer.from([(port >> 8) & 0xff, port & 0xff])
-    ]));
+  function httpsGetOverSocket(socket, targetHost, pathStr, userAgent, timeoutMs = 8000) {
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const tlsSock = tls.connect({ socket, servername: targetHost }, () => {
+        tlsSock.write(
+          `GET ${pathStr} HTTP/1.1\r\n` +
+          `Host: ${targetHost}\r\n` +
+          `User-Agent: ${userAgent}\r\n` +
+          `Accept: application/json\r\n` +
+          `Connection: close\r\n\r\n`
+        );
+      });
+      tlsSock.setTimeout(timeoutMs);
+      let raw = '';
+      tlsSock.on('data', (c) => {
+        raw += c.toString('utf8');
+        if (raw.length > 65536) {
+          tlsSock.destroy();
+          if (!settled) { settled = true; reject(new Error('پاسخ پروکسی بیش از حد بزرگ است.')); }
+        }
+      });
+      tlsSock.on('end', () => {
+        if (settled) return;
+        settled = true;
+        const idx = raw.indexOf('{');
+        const endIdx = raw.lastIndexOf('}');
+        if (idx !== -1 && endIdx > idx) {
+          try {
+            const parsed = JSON.parse(raw.slice(idx, endIdx + 1));
+            if (parsed && parsed.ip) return resolve(parsed.ip);
+          } catch { }
+        }
+        reject(new Error('پاسخ معتبر IP دریافت نشد.'));
+      });
+      tlsSock.on('timeout', () => {
+        tlsSock.destroy();
+        if (!settled) { settled = true; reject(new Error('عدم پاسخگویی اینترنت از طریق پروکسی در ۸ ثانیه (Timeout)')); }
+      });
+      tlsSock.on('error', (err) => {
+        try { tlsSock.destroy(); } catch { }
+        if (!settled) { settled = true; reject(err); }
+      });
+    });
   }
 
-  function testProxyConnection(p) {
+  function connectHttpProxyTunnel(p, targetHost, targetPort, timeoutMs = 8000) {
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const fail = (err, sock) => {
+        if (settled) return;
+        settled = true;
+        try { if (sock) sock.destroy(); } catch { }
+        reject(err);
+      };
+      const sock = net.createConnection({ host: p.host, port: p.port }, () => {
+        let req = `CONNECT ${targetHost}:${targetPort} HTTP/1.1\r\nHost: ${targetHost}:${targetPort}\r\n`;
+        if (p.username || p.password) {
+          const auth = Buffer.from(`${p.username || ''}:${p.password || ''}`).toString('base64');
+          req += `Proxy-Authorization: Basic ${auth}\r\n`;
+        }
+        req += 'Proxy-Connection: Keep-Alive\r\n\r\n';
+        sock.write(req);
+      });
+      sock.setTimeout(timeoutMs);
+      sock.on('timeout', () => fail(new Error('عدم دریافت پاسخ اینترنت از طریق پروکسی در ۸ ثانیه (Timeout)'), sock));
+      let buf = Buffer.alloc(0);
+      function onData(chunk) {
+        buf = Buffer.concat([buf, chunk]);
+        const end = buf.indexOf('\r\n\r\n');
+        if (end === -1) {
+          if (buf.length > 16384) fail(new Error('پاسخ پروکسی بیش از حد بزرگ است.'), sock);
+          return;
+        }
+        sock.removeListener('data', onData);
+        const statusLine = buf.subarray(0, end).toString('utf8').split('\r\n')[0] || '';
+        const extra = buf.subarray(end + 4);
+        if (/^HTTP\/\d(?:\.\d)? 407(?: |$)/.test(statusLine)) {
+          return fail(new Error('نام کاربری یا کلمه عبور پروکسی اشتباه است (Error 407)'), sock);
+        }
+        if (/^HTTP\/\d(?:\.\d)? 2\d\d(?: |$)/.test(statusLine)) {
+          if (extra.length > 0) sock.unshift(extra);
+          settled = true;
+          return resolve(sock);
+        }
+        return fail(new Error('خطای سرور پروکسی در تونل HTTPS: ' + statusLine), sock);
+      }
+      sock.on('data', onData);
+      sock.on('error', (err) => fail(err, sock));
+    });
+  }
+
+  async function testProxyConnection(p) {
     const start = Date.now();
     const host = p.host;
     const port = p.port;
+    const ua = buildHarmonizedUserAgent('windows', getActiveEngineVersion());
 
     if (p.type === 'socks5') {
-      return new Promise((resolve) => {
-        let resolved = false;
-        const finish = (res) => {
-          if (resolved) return;
-          resolved = true;
-          resolve(res);
-        };
-
-        const socket = net.createConnection({ host, port, timeout: 8000 }, () => {
-          const hasAuth = !!(p.username && p.password);
-          socket.write(hasAuth ? Buffer.from([0x05, 0x01, 0x02]) : Buffer.from([0x05, 0x01, 0x00]));
-        });
-
-        socket.setTimeout(8000);
-        let stage = 'greeting';
-        let httpBuf = '';
-
-        socket.on('data', async (chunk) => {
-          try {
-            if (stage === 'greeting') {
-              if (chunk[0] !== 0x05) {
-                socket.destroy();
-                return finish({ ok: false, error: 'سرور انتخابی پروتکل معتبر SOCKS5 نیست.' });
-              }
-              const method = chunk[1];
-              if (method === 0xFF) {
-                socket.destroy();
-                return finish({ ok: false, error: 'پروکسی نیازمند نام کاربری و کلمه عبور است.' });
-              }
-              if (method === 0x02) {
-                const u = Buffer.from(p.username || '', 'utf8');
-                const pass = Buffer.from(p.password || '', 'utf8');
-                const authBuf = Buffer.concat([
-                  Buffer.from([0x01, u.length]),
-                  u,
-                  Buffer.from([pass.length]),
-                  pass
-                ]);
-                stage = 'auth';
-                socket.write(authBuf);
-                return;
-              }
-              stage = 'connect';
-              sendSocks5TestConnect(socket, 'api.ipify.org', 80);
-            } else if (stage === 'auth') {
-              if (chunk[1] !== 0x00) {
-                socket.destroy();
-                return finish({ ok: false, error: 'نام کاربری یا کلمه عبور پروکسی SOCKS5 اشتباه است.' });
-              }
-              stage = 'connect';
-              sendSocks5TestConnect(socket, 'api.ipify.org', 80);
-            } else if (stage === 'connect') {
-              if (chunk[1] !== 0x00) {
-                const errMap = {
-                  0x01: 'خطای کلی در سرور پروکسی',
-                  0x02: 'ارتباط توسط قوانین پروکسی رد شد',
-                  0x03: 'شبکه مقصد در دسترس نیست (Network unreachable)',
-                  0x04: 'میزبان مقصد در دسترس نیست (Host unreachable)',
-                  0x05: 'اتصال توسط مقصد رد شد (Connection refused)',
-                  0x06: 'مدت زمان اتصال منقضی شد (TTL expired)'
-                };
-                socket.destroy();
-                return finish({
-                  ok: false,
-                  error: 'پروکسی به اینترنت دسترسی ندارد: ' + (errMap[chunk[1]] || ('کد ' + chunk[1]))
-                });
-              }
-              stage = 'http';
-              httpBuf = '';
-              socket.write('GET /?format=json HTTP/1.1\r\nHost: api.ipify.org\r\nUser-Agent: curl/7.68.0\r\nConnection: close\r\n\r\n');
-            } else if (stage === 'http') {
-              httpBuf += chunk.toString('utf8');
-              if (httpBuf.length > 65536) { // cap abuse from malicious proxies
-                socket.destroy();
-                return finish({ ok: false, error: 'پاسخ پروکسی بیش از حد بزرگ است.' });
-              }
-              const idx = httpBuf.indexOf('{');
-              const endIdx = httpBuf.lastIndexOf('}');
+      try {
+        const sock = await connectBridgeSocks5Tunnel(p, 'api.ipify.org', 443);
+        const extIp = await httpsGetOverSocket(sock, 'api.ipify.org', '/?format=json', ua, 8000);
+        const latency = Date.now() - start;
+        const geo = await resolveIpCountry(extIp);
+        return { ok: true, latencyMs: latency, type: 'socks5', ip: extIp, country: geo.country, countryCode: geo.countryCode, flag: geo.flag, timezone: geo.timezone || null, city: geo.city || '', isp: geo.isp || '', likelyLinuxExit: isLikelyLinuxExitIsp(geo.isp) };
+      } catch (tlsErr) {
+        // Fallback to plain HTTP over SOCKS5 if TLS endpoint is unreachable
+        try {
+          const sock = await connectBridgeSocks5Tunnel(p, 'api.ipify.org', 80);
+          const extIp = await new Promise((resolve, reject) => {
+            let raw = '';
+            sock.setTimeout(8000);
+            sock.write(`GET /?format=json HTTP/1.1\r\nHost: api.ipify.org\r\nUser-Agent: ${ua}\r\nConnection: close\r\n\r\n`);
+            sock.on('data', (c) => {
+              raw += c.toString('utf8');
+              if (raw.length > 65536) { sock.destroy(); reject(new Error('پاسخ پروکسی بیش از حد بزرگ است.')); }
+            });
+            sock.on('end', () => {
+              const idx = raw.indexOf('{');
+              const endIdx = raw.lastIndexOf('}');
               if (idx !== -1 && endIdx > idx) {
-                const latency = Date.now() - start;
-                socket.destroy();
-                let extIp = host;
                 try {
-                  const parsed = JSON.parse(httpBuf.slice(idx, endIdx + 1));
-                  if (parsed && parsed.ip) extIp = parsed.ip;
+                  const parsed = JSON.parse(raw.slice(idx, endIdx + 1));
+                  if (parsed && parsed.ip) return resolve(parsed.ip);
                 } catch { }
-                const geo = await resolveIpCountry(extIp);
-                finish({ ok: true, latencyMs: latency, type: 'socks5', ip: extIp, country: geo.country, countryCode: geo.countryCode, flag: geo.flag, timezone: geo.timezone || null, city: geo.city || '' });
               }
-            }
-          } catch (err) {
-            socket.destroy();
-            finish({ ok: false, error: 'خطا در خواندن پاسخ پروکسی: ' + err.message });
-          }
-        });
-
-        socket.on('close', async () => {
-          if (stage === 'http' && httpBuf && !resolved) {
-            const latency = Date.now() - start;
-            let extIp = host;
-            try {
-              const idx = httpBuf.indexOf('{');
-              const endIdx = httpBuf.lastIndexOf('}');
-              if (idx !== -1 && endIdx > idx) {
-                const parsed = JSON.parse(httpBuf.slice(idx, endIdx + 1));
-                if (parsed && parsed.ip) extIp = parsed.ip;
-              }
-            } catch { }
-            const geo = await resolveIpCountry(extIp);
-            finish({ ok: true, latencyMs: latency, type: 'socks5', ip: extIp, country: geo.country, countryCode: geo.countryCode, flag: geo.flag, timezone: geo.timezone || null, city: geo.city || '' });
-          }
-        });
-
-        socket.on('timeout', () => {
-          socket.destroy();
-          finish({ ok: false, error: 'عدم پاسخگویی اینترنت از طریق پروکسی در ۸ ثانیه (Timeout)' });
-        });
-
-        socket.on('error', (err) => {
-          finish({
-            ok: false,
-            error: 'خطا در اتصال به پورت پروکسی: ' + (err.code === 'ECONNREFUSED' ? 'پورت پروکسی بسته است یا برنامه VPN/V2Ray فعال نیست.' : err.message)
+              reject(tlsErr);
+            });
+            sock.on('timeout', () => { sock.destroy(); reject(tlsErr); });
+            sock.on('error', () => reject(tlsErr));
           });
-        });
-      });
-    } else {
-      // HTTP Proxy test
+          const latency = Date.now() - start;
+          const geo = await resolveIpCountry(extIp);
+          return { ok: true, latencyMs: latency, type: 'socks5', ip: extIp, country: geo.country, countryCode: geo.countryCode, flag: geo.flag, timezone: geo.timezone || null, city: geo.city || '', isp: geo.isp || '', likelyLinuxExit: isLikelyLinuxExitIsp(geo.isp) };
+        } catch (err) {
+          const msg = (err && err.code === 'ECONNREFUSED')
+            ? 'پورت پروکسی بسته است یا برنامه VPN/V2Ray فعال نیست.'
+            : ((err && err.message) || 'خطا در اتصال به پروکسی');
+          return { ok: false, error: msg };
+        }
+      }
+    }
+
+    // HTTP / HTTPS Proxy test: try HTTPS CONNECT first, then plain HTTP proxy GET
+    try {
+      const sock = await connectHttpProxyTunnel(p, 'api.ipify.org', 443, 8000);
+      const extIp = await httpsGetOverSocket(sock, 'api.ipify.org', '/?format=json', ua, 8000);
+      const latency = Date.now() - start;
+      const geo = await resolveIpCountry(extIp);
+      return { ok: true, latencyMs: latency, type: 'http', ip: extIp, country: geo.country, countryCode: geo.countryCode, flag: geo.flag, timezone: geo.timezone || null, city: geo.city || '', isp: geo.isp || '', likelyLinuxExit: isLikelyLinuxExitIsp(geo.isp) };
+    } catch (connectErr) {
+      if (connectErr && /407/.test(connectErr.message || '')) {
+        return { ok: false, error: connectErr.message };
+      }
       return new Promise((resolve) => {
         let resolved = false;
-        const finish = (res) => {
-          if (resolved) return;
-          resolved = true;
-          resolve(res);
-        };
-
-        const headers = { 'Host': 'api.ipify.org', 'User-Agent': 'Mozilla/5.0' };
-        if (p.username && p.password) {
-          headers['Proxy-Authorization'] = 'Basic ' + Buffer.from(`${p.username}:${p.password}`).toString('base64');
+        const finish = (res) => { if (!resolved) { resolved = true; resolve(res); } };
+        const headers = { 'Host': 'api.ipify.org', 'User-Agent': ua };
+        if (p.username || p.password) {
+          headers['Proxy-Authorization'] = 'Basic ' + Buffer.from(`${p.username || ''}:${p.password || ''}`).toString('base64');
         }
-
-        const req = http.request({
-          host,
-          port,
-          path: 'http://api.ipify.org/?format=json',
-          method: 'GET',
-          headers,
-          timeout: 8000
-        }, (res) => {
+        const req = http.request({ host, port, path: 'http://api.ipify.org/?format=json', method: 'GET', headers, timeout: 8000 }, (res) => {
           if (res.statusCode === 407) {
             return finish({ ok: false, error: 'نام کاربری یا کلمه عبور پروکسی اشتباه است (Error 407: Proxy Authentication Required)' });
           }
@@ -3209,43 +5959,32 @@ if (ipcMain && typeof ipcMain.handle === 'function') {
             return finish({ ok: false, error: 'خطای سرور پروکسی در دسترسی به اینترنت (کد ' + res.statusCode + ')' });
           }
           let body = '';
-          res.on('data', chunk => {
-            body += chunk;
-            if (body.length > 65536) req.destroy(); // an IP echo is a few bytes; cap abuse
-          });
+          res.on('data', chunk => { body += chunk; if (body.length > 65536) req.destroy(); });
           res.on('end', async () => {
             const latency = Date.now() - start;
-            let extIp = host;
+            let extIp = null;
             try {
               const data = JSON.parse(body);
               if (data && data.ip) extIp = data.ip;
             } catch { }
+            if (!extIp) return finish({ ok: false, error: connectErr.message || 'پاسخ معتبر از پروکسی دریافت نشد.' });
             const geo = await resolveIpCountry(extIp);
-            finish({ ok: true, latencyMs: latency, type: 'http', ip: extIp, country: geo.country, countryCode: geo.countryCode, flag: geo.flag, timezone: geo.timezone || null, city: geo.city || '' });
+            finish({ ok: true, latencyMs: latency, type: 'http', ip: extIp, country: geo.country, countryCode: geo.countryCode, flag: geo.flag, timezone: geo.timezone || null, city: geo.city || '', isp: geo.isp || '', likelyLinuxExit: isLikelyLinuxExitIsp(geo.isp) });
           });
         });
-
-        req.on('timeout', () => {
-          req.destroy();
-          finish({ ok: false, error: 'عدم دریافت پاسخ اینترنت از طریق پروکسی در ۸ ثانیه (Timeout)' });
-        });
-
-        req.on('error', (err) => {
-          finish({
-            ok: false,
-            error: 'خطا در اتصال به پروکسی: ' + (err.code === 'ECONNREFUSED' ? 'پورت پروکسی بسته است.' : (err.message || err))
-          });
-        });
-
+        req.on('timeout', () => { req.destroy(); finish({ ok: false, error: 'عدم دریافت پاسخ اینترنت از طریق پروکسی در ۸ ثانیه (Timeout)' }); });
+        req.on('error', (err) => finish({ ok: false, error: 'خطا در اتصال به پروکسی: ' + (err.code === 'ECONNREFUSED' ? 'پورت پروکسی بسته است.' : (err.message || err)) }));
         req.end();
       });
     }
   }
 
-  // Rate-limit proxy testing: it makes outbound connections, so a runaway or
-  // compromised renderer must not turn it into a port-scanner / traffic pump.
+  // Concurrency + rolling-minute limiter for proxy testing
   const proxyTestTimestamps = [];
-  const PROXY_TEST_LIMIT = 30; // max tests per rolling minute
+  const PROXY_TEST_LIMIT = 200;
+  let activeProxyTests = 0;
+  const MAX_CONCURRENT_PROXY_TESTS = 8;
+
   function proxyTestRateLimited() {
     const now = Date.now();
     while (proxyTestTimestamps.length && now - proxyTestTimestamps[0] > 60000) proxyTestTimestamps.shift();
@@ -3254,49 +5993,84 @@ if (ipcMain && typeof ipcMain.handle === 'function') {
     return false;
   }
 
+  async function runRateLimitedProxyTest(p) {
+    if (proxyTestRateLimited()) {
+      return { ok: false, rateLimited: true, error: 'تعداد تست‌های متوالی بیش از حد مجاز است. کمی صبر کنید.' };
+    }
+    while (activeProxyTests >= MAX_CONCURRENT_PROXY_TESTS) {
+      await new Promise((r) => setTimeout(r, 80));
+    }
+    activeProxyTests++;
+    try {
+      return await testProxyConnection(p);
+    } finally {
+      activeProxyTests--;
+    }
+  }
+
   ipcMain.handle('proxy:test', async (e, proxyConfig) => {
-    if (!isTrustedSender(e)) return { ok: false, error: 'UNAUTHORIZED' };
-    if (proxyTestRateLimited()) return { ok: false, error: 'تعداد تست‌های متوالی بیش از حد مجاز است. کمی صبر کنید.' };
+    if (!isTrustedSender(e) || isVaultLocked()) return { ok: false, error: 'UNAUTHORIZED' };
     const p = cleanProxy(proxyConfig);
     if (!p) return { ok: false, error: 'مشخصات پروکسی ناقص است (آدرس یا پورت خالی است).' };
-    return testProxyConnection(p);
+    return runRateLimitedProxyTest(p);
   });
 
   ipcMain.handle('proxies:list', (e) => {
-    if (!isTrustedSender(e)) return [];
+    if (!isTrustedSender(e) || isVaultLocked()) return [];
     return loadProxies();
   });
 
   ipcMain.handle('proxies:save', (e, list) => {
-    if (!isTrustedSender(e)) return false;
+    if (!isTrustedSender(e) || isVaultLocked()) return false;
     if (!Array.isArray(list)) return false;
-    const sanitized = list.slice(0, 1000).map(cleanProxy).filter(Boolean);
+    const sanitized = list.slice(0, 1000).map((item) => cleanSavedProxyItem(stripProtoKeys(item))).filter(Boolean);
     saveProxies(sanitized);
     return true;
   });
 
   ipcMain.handle('proxies:test', async (e, proxyConfig) => {
-    if (!isTrustedSender(e)) return { ok: false, error: 'UNAUTHORIZED' };
-    if (proxyTestRateLimited()) return { ok: false, error: 'تعداد تست‌های متوالی بیش از حد مجاز است. کمی صبر کنید.' };
+    if (!isTrustedSender(e) || isVaultLocked()) return { ok: false, error: 'UNAUTHORIZED' };
     const p = cleanProxy(proxyConfig);
     if (!p) return { ok: false, error: 'مشخصات پروکسی ناقص است (آدرس یا پورت خالی است).' };
-    return testProxyConnection(p);
+    return runRateLimitedProxyTest(p);
   });
 
-  ipcMain.handle('profiles:wipe', (e, id) => {
-    if (!isTrustedSender(e)) return false;
+  ipcMain.handle('proxies:bulkImport', (e, rawText, defaultType, namePrefix) => {
+    if (!isTrustedSender(e)) return { ok: false, added: 0, duplicates: 0, invalid: 0, proxies: [], error: 'UNAUTHORIZED' };
+    if (isVaultLocked()) return { ok: false, added: 0, duplicates: 0, invalid: 0, proxies: [], error: 'VAULT_LOCKED' };
+    return bulkImportProxiesCore(rawText, defaultType, namePrefix);
+  });
+
+  ipcMain.handle('proxies:cleanupDead', (e) => {
+    if (!isTrustedSender(e)) return { ok: false, removed: 0, remaining: 0, proxies: [] };
+    if (isVaultLocked()) return { ok: false, removed: 0, remaining: 0, proxies: [], error: 'VAULT_LOCKED' };
+    return cleanupDeadProxiesCore();
+  });
+
+  ipcMain.handle('proxies:assignBulk', (e, profileIds, proxyRef, mode) => {
+    if (!isTrustedSender(e)) return { ok: false, updated: 0, error: 'UNAUTHORIZED' };
+    if (isVaultLocked()) return { ok: false, updated: 0, error: 'VAULT_LOCKED' };
+    return assignProxiesBulkCore(profileIds, proxyRef, mode);
+  });
+
+  ipcMain.handle('profiles:wipe', async (e, id) => {
+    if (!isTrustedSender(e) || isVaultLocked()) return false;
     const pid = String(id || '');
     if (!isValidProfileId(pid)) return false;
-    return wipeProfile(pid);
+    const res = await wipeProfile(pid);
+    if (res) appendAuditLog('profile.wiped', { targetId: pid });
+    return res;
   });
 
-  ipcMain.handle('profiles:wipeAll', (e) => {
-    if (!isTrustedSender(e)) return false;
-    return wipeAllSessions();
+  ipcMain.handle('profiles:wipeAll', async (e) => {
+    if (!isTrustedSender(e) || isVaultLocked()) return false;
+    const res = await wipeAllSessions();
+    if (res) appendAuditLog('profiles.wiped_all', { level: 'warn' });
+    return res;
   });
 
   ipcMain.handle('profiles:randomizeFingerprint', (e, id) => {
-    if (!isTrustedSender(e)) return null;
+    if (!isTrustedSender(e) || isVaultLocked()) return null;
     const pid = String(id || '');
     if (!isValidProfileId(pid)) return null;
     const profiles = loadProfiles();
@@ -3304,11 +6078,13 @@ if (ipcMain && typeof ipcMain.handle === 'function') {
     if (idx === -1) return null;
     profiles[idx].fingerprint = generateSmartFingerprint();
     saveProfiles(profiles);
+    appendAuditLog('profile.fingerprint_randomized', { targetId: pid, targetName: profiles[idx].name });
     return profiles[idx];
   });
 
   ipcMain.handle('profiles:launch', async (e, id) => {
     if (!isTrustedSender(e)) return { ok: false, error: 'UNAUTHORIZED' };
+    if (isVaultLocked()) return { ok: false, error: 'VAULT_LOCKED' };
     const pid = String(id || '');
     if (!isValidProfileId(pid)) return { ok: false, error: 'INVALID_ID' };
     const profiles = loadProfiles();
@@ -3318,15 +6094,18 @@ if (ipcMain && typeof ipcMain.handle === 'function') {
     if (result.ok) {
       p.lastLaunched = Date.now();
       try { saveProfiles(profiles); } catch { }
+      appendAuditLog('profile.launched', { targetId: pid, targetName: p.name });
     }
     return result;
   });
 
-  ipcMain.handle('profiles:stop', (e, id) => {
-    if (!isTrustedSender(e)) return { stopped: 0 };
+  ipcMain.handle('profiles:stop', async (e, id) => {
+    if (!isTrustedSender(e) || isVaultLocked()) return { stopped: 0 };
     const pid = String(id || '');
     if (!isValidProfileId(pid)) return { stopped: 0 };
-    return { stopped: stopProfile(pid) };
+    const stopped = await stopProfileAsync(pid);
+    if (stopped > 0) appendAuditLog('profile.stopped', { targetId: pid });
+    return { stopped };
   });
 
   ipcMain.handle('status:running', (e) => {
@@ -3336,12 +6115,18 @@ if (ipcMain && typeof ipcMain.handle === 'function') {
 
   ipcMain.handle('status:chromium', (e) => {
     if (!isTrustedSender(e)) return { found: false };
+    const browsers = discoverBrowsers();
     const hasDownloaded = fs.existsSync(CHROMIUM_EXE);
+    const engine = browsers[0] || null;
     return {
-      found: hasDownloaded,
-      path: hasDownloaded ? CHROMIUM_EXE : null,
-      name: 'jozmoz',
-      isDownloadedChromium: hasDownloaded,
+      found: !!engine,
+      path: engine ? engine.path : null,
+      name: engine ? `jozmoz (v${engine.majorVersion})` : null,
+      kind: engine ? engine.kind : null,
+      majorVersion: engine ? engine.majorVersion : null,
+      fullVersion: engine ? engine.fullVersion : null,
+      isDownloadedChromium: !!(engine && engine.isDownloadedChromium) || hasDownloaded,
+      isBrave: !!(engine && engine.isBrave),
       isEdge: false
     };
   });
@@ -3377,8 +6162,26 @@ if (ipcMain && typeof ipcMain.handle === 'function') {
     }
   });
 
-  ipcMain.handle('ip:detect', async (e) => {
+  ipcMain.handle('ip:detect', async (e, proxyConfig) => {
     if (!isTrustedSender(e)) return { ok: false, error: 'UNAUTHORIZED' };
+    const p = cleanProxy(proxyConfig);
+    if (p) {
+      const res = await runRateLimitedProxyTest(p);
+      if (res && res.ok) {
+        return {
+          ok: true,
+          viaProxy: true,
+          ip: res.ip,
+          country: res.country,
+          countryCode: res.countryCode,
+          city: res.city,
+          isp: res.isp || '',
+          likelyLinuxExit: !!(res.likelyLinuxExit || isLikelyLinuxExitIsp(res.isp) || res.ip),
+          timezone: res.timezone || null
+        };
+      }
+      return { ok: false, error: (res && res.error) || 'PROXY_DETECT_FAILED' };
+    }
     return new Promise((resolve) => {
       const fetchHttps = (url, parseFn, onFail) => {
         const req = https.get(url, { headers: { 'User-Agent': 'PrivateBrowserPro/1.0' }, timeout: 6000 }, (res) => {
@@ -3394,7 +6197,13 @@ if (ipcMain && typeof ipcMain.handle === 'function') {
             try {
               const info = JSON.parse(d);
               const parsed = parseFn(info);
-              if (parsed) return resolve({ ok: true, ...parsed });
+              if (parsed) {
+                return resolve({
+                  ok: true,
+                  ...parsed,
+                  likelyLinuxExit: isLikelyLinuxExitIsp(parsed.isp)
+                });
+              }
               onFail(new Error('Invalid response data'));
             } catch (err) {
               onFail(err);

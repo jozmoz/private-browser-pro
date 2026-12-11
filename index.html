@@ -3,47 +3,92 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data:; connect-src 'self' https://ipwho.is https://ipapi.co; object-src 'none'; base-uri 'none'; form-action 'self';">
-<title>Private Browser Pro — Anti-Detect & Isolated Engine</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self';">
+<title>jozmoz — Multi-Profile Anti-Detect Browser</title>
 <link rel="icon" type="image/png" href="assets/icon.png">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<div class="app">
+
+<!-- Master Password App Lock Overlay -->
+<div id="appLockOverlay" class="app-lock-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="lockOverlayTitle">
+  <div class="app-lock-card">
+    <div class="app-lock-logo">
+      <img src="assets/icon.png" class="app-lock-icon" alt="jozmoz">
+    </div>
+    <h2 id="lockOverlayTitle" data-i18n="lockScreenTitle">jozmoz Workspace Locked</h2>
+    <p class="app-lock-desc" data-i18n="lockScreenDesc">Enter your Master Password to decrypt and access your browser profiles.</p>
+    <form id="appLockForm" class="app-lock-form" novalidate>
+      <div class="field">
+        <label for="appLockPasswordInput" data-i18n="lblMasterPassword">Master Password</label>
+        <input type="password" id="appLockPasswordInput" autocomplete="current-password" required data-i18n="placeholderMasterPass" placeholder="Enter Master Password">
+      </div>
+      <div id="appLockError" class="app-lock-error" hidden></div>
+      <button type="submit" id="btnAppUnlock" class="btn btn-primary btn-block" data-i18n="btnUnlockApp">🔓 Unlock Workspace</button>
+    </form>
+    <div class="app-lock-footer">
+      <button type="button" id="btnLockLangToggle" class="btn btn-ghost btn-sm">🌐 فارسی</button>
+    </div>
+  </div>
+</div>
+
+<div class="app" id="appRoot">
 
   <header class="app-header">
     <div class="title-block">
-      <span class="logo" aria-hidden="true"><img src="assets/icon.png" class="app-logo-icon" alt="Private Browser Pro"></span>
+      <span class="logo" aria-hidden="true"><img src="assets/icon.png" class="app-logo-icon" alt="jozmoz"></span>
       <div class="title-text">
         <div class="title-row">
-          <h1 id="appTitle" data-i18n="appTitle">Private Browser Pro</h1>
+          <h1 id="appTitle" data-i18n="appTitle">jozmoz</h1>
           <span class="pro-badge">PRO</span>
         </div>
-        <p id="appSubtitle" class="subtitle" data-i18n="appSubtitle">Dedicated Digital Identity (Anti-Detect) • Zero-Data & Persistent Privacy Engine</p>
+        <p id="appSubtitle" class="subtitle" data-i18n="appSubtitle">Multi-Profile Anti-Detect Engine • Isolated Identities &amp; Zero-Leak Privacy</p>
       </div>
     </div>
     <div class="header-actions">
       <button type="button" id="btnHeaderNew" class="btn btn-primary btn-sm" title="Create New Profile">
-        <span class="btn-icon">＋</span> <span data-i18n="newCardTitle">New Profile</span>
+        <span class="btn-icon" aria-hidden="true">＋</span> <span data-i18n="newCardTitle">New Profile</span>
       </button>
       <button type="button" id="btnHeaderProxies" class="btn btn-secondary btn-sm" title="Proxy Manager">
-        🌐 <span data-i18n="proxyManagerBtn">Proxy Manager</span>
+        <span aria-hidden="true">🌐</span> <span data-i18n="proxyManagerBtn">Proxy Manager</span>
+      </button>
+      <button type="button" id="btnHeaderSecurity" class="btn btn-secondary btn-sm" title="Security Center">
+        <span aria-hidden="true">🔐</span> <span data-i18n="securityCenterBtn">Security Center</span>
+      </button>
+      <button type="button" id="btnLockNowHeader" class="btn btn-secondary btn-sm" title="Lock Workspace" hidden>
+        <span aria-hidden="true">🔒</span> <span data-i18n="btnLockNow">Lock</span>
       </button>
       <button type="button" id="btnDownloadChromium" class="btn btn-primary btn-sm" data-i18n="downloadChromiumBtn" title="Download browser engine" hidden>Download Browser</button>
-      <span id="chromiumStatus" class="status-badge status-checking" role="status" aria-live="polite">Checking browser…</span>
-      
+      <span id="chromiumStatus" class="status-badge status-checking" role="status" aria-live="polite">Checking engine…</span>
+
       <div class="dropdown-wrapper" id="toolsDropdownWrapper">
-        <button type="button" id="btnToolsMenu" class="btn btn-secondary btn-sm" aria-haspopup="true" aria-expanded="false" title="Tools & Utilities">
-          ⚙️ <span data-i18n="toolsMenu">Tools</span> <span class="caret">▾</span>
+        <button type="button" id="btnToolsMenu" class="btn btn-secondary btn-sm" aria-haspopup="true" aria-expanded="false" title="Tools &amp; Utilities">
+          <span aria-hidden="true">⚙️</span> <span data-i18n="toolsMenu">Tools</span> <span class="caret" aria-hidden="true">▾</span>
         </button>
         <div id="toolsDropdown" class="dropdown-menu" hidden>
-          <button type="button" id="btnToolsProxies" class="dropdown-item" data-i18n="proxyManagerBtn">🌐 Proxy Manager</button>
-          <button type="button" id="btnWipeAll" class="dropdown-item dropdown-item-danger" data-i18n="wipeAllBtn">🧹 Clean All Sessions</button>
-          <button type="button" id="btnDataFolder" class="dropdown-item" data-i18n="dataFolderBtn">📁 Data Folder</button>
-          <button type="button" id="btnContactAdmin" class="dropdown-item" data-i18n="contactAdminBtn">💬 Contact Admin</button>
+          <button type="button" id="btnToolsProxies" class="dropdown-item">
+            <span aria-hidden="true">🌐</span> <span data-i18n="proxyManagerBtn">Proxy Manager</span>
+          </button>
+          <button type="button" id="btnToolsSecurity" class="dropdown-item">
+            <span aria-hidden="true">🔐</span> <span data-i18n="securityCenterBtn">Security Center</span>
+          </button>
+          <button type="button" id="btnToolsBundle" class="dropdown-item">
+            <span aria-hidden="true">📦</span> <span data-i18n="menuBundleExportImport">Export / Import .jozmoz</span>
+          </button>
+          <button type="button" id="btnToolsAudit" class="dropdown-item">
+            <span aria-hidden="true">📜</span> <span data-i18n="menuAuditLog">Activity Audit Log</span>
+          </button>
+          <div class="card-menu-divider"></div>
+          <button type="button" id="btnDataFolder" class="dropdown-item">
+            <span aria-hidden="true">📁</span> <span data-i18n="dataFolderBtn">Data Folder</span>
+          </button>
+          <button type="button" id="btnContactAdmin" class="dropdown-item">
+            <span aria-hidden="true">💬</span> <span data-i18n="contactAdminBtn">Contact Admin</span>
+          </button>
+          <div class="card-menu-divider"></div>
+          <button type="button" id="btnWipeAll" class="dropdown-item dropdown-item-danger">
+            <span aria-hidden="true">🧹</span> <span data-i18n="wipeAllBtn">Clean All Sessions</span>
+          </button>
         </div>
       </div>
 
@@ -53,9 +98,9 @@
 
   <div id="noBrowserBanner" class="banner banner-warning" hidden>
     <span class="banner-icon" aria-hidden="true">⚠</span>
-    <p class="banner-text" data-i18n="noBrowserBanner">Dedicated browser engine is required. Please download it to launch profiles.</p>
+    <p class="banner-text" data-i18n="noBrowserBanner">Dedicated jozmoz browser engine is required. Please download or configure it to launch profiles.</p>
     <div class="banner-actions">
-      <button type="button" id="btnBannerDownload" class="btn btn-primary btn-sm" data-i18n="downloadChromiumBtn">Download Browser</button>
+      <button type="button" id="btnBannerDownload" class="btn btn-primary btn-sm" data-i18n="downloadChromiumBtn">Download Browser Engine</button>
       <button type="button" id="btnBannerDismiss" class="btn btn-ghost btn-sm" data-i18n="dismiss">Dismiss</button>
     </div>
   </div>
@@ -72,52 +117,176 @@
   </div>
 
   <div id="statusBar" class="status-bar">
-    <span class="status-item"><span id="lblBrowserEngine" data-i18n="browserEngine">Engine:</span> <span id="chromiumPath" class="mono" dir="ltr">Chromium</span></span>
+    <span class="status-item"><span id="lblBrowserEngine" data-i18n="browserEngine">Engine:</span> <span id="chromiumPath" class="mono" dir="ltr">jozmoz</span></span>
     <span class="status-sep" aria-hidden="true">•</span>
-    <span class="status-item"><span id="lblExecMode" data-i18n="execMode">Mode:</span> <span class="badge-zero" data-i18n="execZeroData">🔒 100% Zero-Data Ephemeral</span></span>
+    <span class="status-item"><span id="lblExecMode" data-i18n="execMode">Isolation:</span> <span class="badge-zero" data-i18n="execZeroData">🔒 Per-Profile Sandboxed</span></span>
     <span class="status-sep" aria-hidden="true">•</span>
     <span class="status-item"><span id="lblRunningCount" data-i18n="runningCount">Active:</span> <span id="activeCount">0</span></span>
+    <span class="status-sep" aria-hidden="true">•</span>
+    <span class="status-item"><span id="lockStatusPill" class="status-mini-pill">🔓 <span data-i18n="lockNotConfigured">App Lock: Off</span></span></span>
+    <span class="status-sep" aria-hidden="true">•</span>
+    <span class="status-item"><span id="apiStatusPill" class="status-mini-pill">⚡ <span data-i18n="apiDisabledShort">Local API: Off</span></span></span>
   </div>
 
-  <div class="toolbar">
-    <div class="search-wrap">
-      <span class="search-icon">🔍</span>
-      <input type="search" id="searchInput" class="search" data-i18n="searchPlaceholder" placeholder="Search profile name, tags, or hardware identity..." autocomplete="off">
+  <div class="workspace-layout">
+    <!-- Pro Sidebar: Groups, Pinned, Status, Tags -->
+    <aside class="workspace-sidebar" aria-label="Workspace Filters">
+      <div class="sidebar-section">
+        <div class="sidebar-title" data-i18n="sidebarQuickFilters">Quick Views</div>
+        <div class="sidebar-nav" id="quickViewsNav">
+          <button type="button" class="sidebar-nav-btn active" data-quick-filter="all" id="btnFilterAll">
+            <span><span aria-hidden="true">🗂️</span> <span data-i18n="allProfiles">All Profiles</span></span>
+            <span class="sidebar-count" id="countAllProfiles">0</span>
+          </button>
+          <button type="button" class="sidebar-nav-btn" data-quick-filter="pinned" id="btnFilterPinned">
+            <span><span aria-hidden="true">★</span> <span data-i18n="pinnedProfiles">Pinned / Favorites</span></span>
+            <span class="sidebar-count" id="countPinnedProfiles">0</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="sidebar-title" data-i18n="sidebarGroups">Groups &amp; Folders</div>
+        <div class="sidebar-nav" id="groupsSidebarList">
+          <!-- Rendered dynamically -->
+        </div>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="sidebar-title" data-i18n="sidebarStatuses">Profile Status</div>
+        <div class="status-pills-col" id="statusPillsSidebar">
+          <button type="button" class="status-pill-btn active" data-status-filter="all">
+            <span class="status-dot dot-all"></span>
+            <span data-i18n="statusAll">All</span>
+            <span class="sidebar-count" data-status-count="all">0</span>
+          </button>
+          <button type="button" class="status-pill-btn" data-status-filter="ready">
+            <span class="status-dot dot-ready"></span>
+            <span data-i18n="statusReady">Ready</span>
+            <span class="sidebar-count" data-status-count="ready">0</span>
+          </button>
+          <button type="button" class="status-pill-btn" data-status-filter="running">
+            <span class="status-dot dot-running"></span>
+            <span data-i18n="statusRunning">Running</span>
+            <span class="sidebar-count" data-status-count="running">0</span>
+          </button>
+          <button type="button" class="status-pill-btn" data-status-filter="review">
+            <span class="status-dot dot-review"></span>
+            <span data-i18n="statusReview">Review</span>
+            <span class="sidebar-count" data-status-count="review">0</span>
+          </button>
+          <button type="button" class="status-pill-btn" data-status-filter="archived">
+            <span class="status-dot dot-archived"></span>
+            <span data-i18n="statusArchived">Archived</span>
+            <span class="sidebar-count" data-status-count="archived">0</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="tagsFilterBar" class="sidebar-section" hidden>
+        <div class="sidebar-title" data-i18n="filterByTag">Tags</div>
+        <div id="tagsFilterList" class="tags-filter-list"></div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace Area -->
+    <div class="workspace-main">
+      <div class="toolbar">
+        <div class="search-wrap">
+          <span class="search-icon" aria-hidden="true">🔍</span>
+          <input type="search" id="searchInput" class="search" data-i18n="searchPlaceholder" placeholder="Search profile name, group, tags, proxy, or GPU..." autocomplete="off">
+        </div>
+
+        <div class="toolbar-controls">
+          <div class="status-pills-inline" id="statusPillsInline">
+            <button type="button" class="tag-filter-btn active" data-status-filter="all" data-i18n="statusAll">All</button>
+            <button type="button" class="tag-filter-btn" data-status-filter="ready" data-i18n="statusReady">Ready</button>
+            <button type="button" class="tag-filter-btn" data-status-filter="running" data-i18n="statusRunning">Running</button>
+            <button type="button" class="tag-filter-btn" data-status-filter="review" data-i18n="statusReview">Review</button>
+            <button type="button" class="tag-filter-btn" data-status-filter="archived" data-i18n="statusArchived">Archived</button>
+          </div>
+
+          <label class="select-all-chip" title="Select all visible profiles">
+            <input type="checkbox" id="chkSelectAllProfiles">
+            <span data-i18n="selectAll">Select All</span>
+          </label>
+
+          <div class="view-toggle" role="group" aria-label="View mode">
+            <button type="button" id="btnViewGrid" class="view-toggle-btn active" title="Grid View" aria-pressed="true">⊞</button>
+            <button type="button" id="btnViewList" class="view-toggle-btn" title="List View" aria-pressed="false">☰</button>
+          </div>
+
+          <span id="profilesCount" class="count"></span>
+        </div>
+      </div>
+
+      <!-- Bulk Selection Toolbar -->
+      <div id="bulkToolbar" class="bulk-toolbar" hidden>
+        <div class="bulk-toolbar-summary">
+          <span id="bulkSelectedCount" class="bulk-count-badge">0 selected</span>
+          <button type="button" id="btnBulkClearSelection" class="btn btn-ghost btn-xs" data-i18n="clearSelection">Clear</button>
+        </div>
+        <div class="bulk-toolbar-actions">
+          <button type="button" id="btnBulkLaunch" class="btn btn-primary btn-xs">
+            <span aria-hidden="true">▶</span> <span data-i18n="bulkLaunch">Launch</span>
+          </button>
+          <button type="button" id="btnBulkStop" class="btn btn-secondary btn-xs">
+            <span aria-hidden="true">⏹</span> <span data-i18n="bulkStop">Stop</span>
+          </button>
+
+          <div class="bulk-inline-group">
+            <select id="bulkProxySelect" class="select-input select-xs" aria-label="Assign Proxy">
+              <option value="" data-i18n="bulkAssignProxyOpt">🌐 Assign Proxy…</option>
+              <option value="__round_robin__" data-i18n="bulkProxyRoundRobin">↻ Round-Robin (Alive Proxies)</option>
+              <option value="__clear__" data-i18n="bulkProxyClear">✕ Clear Proxy</option>
+            </select>
+            <button type="button" id="btnBulkAssignProxy" class="btn btn-secondary btn-xs" data-i18n="applyBtn">Apply</button>
+          </div>
+
+          <div class="bulk-inline-group">
+            <select id="bulkStatusSelect" class="select-input select-xs" aria-label="Set Status">
+              <option value="" data-i18n="bulkSetStatusOpt">🏷️ Set Status…</option>
+              <option value="ready" data-i18n="statusReady">Ready</option>
+              <option value="review" data-i18n="statusReview">Review</option>
+              <option value="archived" data-i18n="statusArchived">Archived</option>
+            </select>
+            <button type="button" id="btnBulkSetStatus" class="btn btn-secondary btn-xs" data-i18n="applyBtn">Apply</button>
+          </div>
+
+          <div class="bulk-inline-group">
+            <input type="text" id="bulkGroupInput" class="input-xs" list="groupSuggestions" data-i18n="bulkGroupPlaceholder" placeholder="Group name...">
+            <button type="button" id="btnBulkSetGroup" class="btn btn-secondary btn-xs" data-i18n="bulkSetGroupBtn">Set Group</button>
+          </div>
+
+          <button type="button" id="btnBulkDelete" class="btn btn-danger btn-xs">
+            <span aria-hidden="true">🗑</span> <span data-i18n="bulkDelete">Delete</span>
+          </button>
+        </div>
+      </div>
+
+      <main class="main">
+        <div id="emptyState" class="empty-state" hidden>
+          <div class="empty-icon" aria-hidden="true">🛡️</div>
+          <h2 data-i18n="emptyTitle">No browser profiles yet</h2>
+          <p data-i18n="emptyDesc">Create your first private profile. Each browser has a dedicated digital identity and preserves your logins &amp; history.</p>
+          <button type="button" id="btnEmptyNew" class="btn btn-primary" data-i18n="emptyBtn">Create First Profile</button>
+        </div>
+
+        <div id="profileGrid" class="grid" aria-live="polite" aria-label="Profiles list"></div>
+
+        <div id="noResults" class="no-results" hidden>
+          <div class="no-results-title" data-i18n="noResTitle">No profiles found</div>
+          <div class="no-results-desc" data-i18n="noResDesc">Try clearing filters or searching for another name, group, tag, or GPU spec.</div>
+          <button type="button" id="btnResetFilters" class="btn btn-secondary btn-sm" data-i18n="resetFiltersBtn">Reset Filters</button>
+        </div>
+      </main>
     </div>
-    <span id="profilesCount" class="count"></span>
   </div>
-  
-  <div id="tagsFilterBar" class="tags-filter-bar" hidden>
-    <span class="tags-filter-label" data-i18n="filterByTag">🏷️ Filter by Tag:</span>
-    <div id="tagsFilterList" class="tags-filter-list"></div>
-  </div>
-
-  <main class="main">
-    <div id="emptyState" class="empty-state" hidden>
-      <div class="empty-icon" aria-hidden="true">🛡️</div>
-      <h2 data-i18n="emptyTitle">No browser profiles yet</h2>
-      <p data-i18n="emptyDesc">Create your first private profile. Each browser has a dedicated digital identity and preserves your logins & history.</p>
-      <button type="button" id="btnEmptyNew" class="btn btn-primary" data-i18n="emptyBtn">Create First Profile</button>
-    </div>
-
-    <div id="profileGrid" class="grid" aria-live="polite" aria-label="Profiles list">
-      <button type="button" id="newProfileCard" class="card new-card" title="Create new profile">
-        <span class="new-plus" aria-hidden="true">＋</span>
-        <span class="new-title" data-i18n="newCardTitle">New Profile</span>
-        <span class="new-desc" data-i18n="newCardDesc">Create an isolated browser identity</span>
-      </button>
-    </div>
-
-    <div id="noResults" class="no-results" hidden>
-      <div class="no-results-title" data-i18n="noResTitle">No profiles found</div>
-      <div class="no-results-desc" data-i18n="noResDesc">Try searching for another name, tag, or GPU spec.</div>
-    </div>
-  </main>
 
   <footer class="app-footer">
-    <span id="footerCredit" data-i18n="footerCredit">Private Browser Pro | Anti-Detect & Zero-Data</span>
-    <span class="footer-separator">•</span>
-    <a href="https://t.me/jozm0z" id="linkContactAdmin" class="footer-link" target="_blank" data-i18n="contactAdminLink">💬 Support & Admin: @jozm0z</a>
+    <span id="footerCredit" data-i18n="footerCredit">jozmoz Pro | Multi-Profile Anti-Detect &amp; Privacy Engine</span>
+    <span class="footer-separator" aria-hidden="true">•</span>
+    <a href="https://t.me/jozm0z" id="linkContactAdmin" class="footer-link" target="_blank" data-i18n="contactAdminLink">💬 Support &amp; Admin: @jozm0z</a>
   </footer>
 </div>
 
@@ -126,55 +295,79 @@
   <article class="card profile-card">
     <div class="card-top">
       <div class="card-title-group">
+        <label class="card-select-wrap" title="Select profile">
+          <input type="checkbox" class="card-select-cb" data-action="select">
+        </label>
         <span class="color-dot" aria-hidden="true"></span>
         <h3 class="profile-name"></h3>
+        <button type="button" class="pin-btn" data-action="pin" title="Pin / Favorite" aria-label="Pin profile">☆</button>
         <span class="pill pill-active" data-active-badge hidden>● Active</span>
+        <span class="pill pill-status" data-status-badge>Ready</span>
+        <span class="pill pill-group" data-group-badge hidden></span>
       </div>
       <div class="card-top-actions">
+        <button type="button" class="card-edit-btn" data-action="clone" title="Quick Clone" aria-label="Quick Clone">📋</button>
         <button type="button" class="card-edit-btn" data-action="edit" title="Edit Profile" aria-label="Edit Profile">✎</button>
         <div class="card-menu-wrapper">
           <button type="button" class="card-menu-btn" data-action="toggle-menu" title="More options" aria-label="More options">⋮</button>
           <div class="card-menu-dropdown" hidden>
-            <button type="button" class="card-menu-item" data-action="clone">📋 <span data-i18n="menuClone">Clone Profile</span></button>
-            <button type="button" class="card-menu-item" data-action="randomize">🎲 <span data-i18n="menuRandomize">New Digital Identity</span></button>
-            <button type="button" class="card-menu-item" data-action="wipe">🧹 <span data-i18n="menuWipe">Wipe Session Data</span></button>
+            <button type="button" class="card-menu-item" data-action="cookies"><span aria-hidden="true">🍪</span> <span data-i18n="menuCookies">Cookies (Import/Export)</span></button>
+            <button type="button" class="card-menu-item" data-action="clean-cache"><span aria-hidden="true">🧽</span> <span data-i18n="menuCleanCache">Safe Cache Clean</span></button>
+            <button type="button" class="card-menu-item" data-action="clone"><span aria-hidden="true">📋</span> <span data-i18n="menuClone">Clone Profile</span></button>
+            <button type="button" class="card-menu-item" data-action="randomize"><span aria-hidden="true">🎲</span> <span data-i18n="menuRandomize">New Digital Identity</span></button>
+            <button type="button" class="card-menu-item" data-action="wipe"><span aria-hidden="true">🧹</span> <span data-i18n="menuWipe">Wipe Session Data</span></button>
             <div class="card-menu-divider"></div>
-            <button type="button" class="card-menu-item card-menu-item-danger" data-action="delete">🗑 <span data-i18n="menuDelete">Delete Profile</span></button>
+            <button type="button" class="card-menu-item card-menu-item-danger" data-action="delete"><span aria-hidden="true">🗑</span> <span data-i18n="menuDelete">Delete Profile</span></button>
           </div>
         </div>
       </div>
     </div>
 
-    <div class="card-tags" data-card-tags></div>
+    <div class="card-tags" data-card-tags hidden></div>
 
-    <!-- Fingerprint Chips -->
+    <!-- Fingerprint & Storage Chips -->
     <div class="fp-chips">
       <span class="chip chip-os" data-chip="os">💻 Windows</span>
       <span class="chip chip-tz" data-chip="tz">🌍 New York</span>
       <span class="chip chip-gpu" data-chip="gpu">🎮 RTX 4070</span>
       <span class="chip chip-hw" data-chip="hw">⚡ 8 Cores / 16GB</span>
-      <span class="chip chip-stealth" title="Canvas, WebGL, and Audio noise active">🛡️ Anti-Detect Active</span>
       <span class="chip chip-mode chip-persistent" data-chip="mode" title="Storage status">💾 Persistent</span>
+      <span class="chip chip-storage" data-chip="storage" title="Disk usage">💿 0 MB</span>
       <span class="chip chip-proxy" data-chip="proxy" hidden>🌐 Proxy</span>
+      <span class="chip chip-ext" data-chip="ext" hidden>🧩 0 Ext</span>
     </div>
 
     <p class="card-notes" data-card-notes hidden></p>
     <p class="startup-url" dir="ltr" hidden></p>
-    <p class="last-launched"></p>
+
+    <div class="card-meta-row">
+      <p class="last-launched"></p>
+      <div class="card-meta-actions">
+        <button type="button" class="btn-mini-action" data-action="clean-cache" title="Safe Cache Clean (keeps logins &amp; cookies)">
+          <span aria-hidden="true">🧽</span> <span data-i18n="cleanCacheShort">Clean Cache</span>
+        </button>
+        <button type="button" class="btn-mini-action btn-mini-danger" data-action="wipe" title="Clear all profile data, cookies &amp; sessions">
+          <span aria-hidden="true">🧹</span> <span data-i18n="clearDataShort">Clear Data</span>
+        </button>
+      </div>
+    </div>
 
     <div class="card-actions">
       <button type="button" class="btn btn-primary btn-launch" data-action="launch">▶ <span data-i18n="launchBtn">Launch Profile</span></button>
       <button type="button" class="btn btn-danger btn-stop" data-action="stop" hidden>⏹ <span data-i18n="stopBtn">Stop Browser</span></button>
+      <button type="button" class="btn btn-secondary btn-cookies" data-action="cookies" title="Cookies">🍪</button>
     </div>
   </article>
 </template>
+
+<datalist id="groupSuggestions"></datalist>
 
 <!-- Profile Modal with Modern Tabbed Architecture -->
 <div id="profileModal" class="modal-backdrop" hidden>
   <div class="modal modal-lg" role="dialog" aria-modal="true" aria-labelledby="profileModalTitle">
     <div class="modal-head">
       <div class="modal-head-title">
-        <span class="modal-icon">🛡️</span>
+        <span class="modal-icon" aria-hidden="true">🛡️</span>
         <h2 id="profileModalTitle" data-i18n="createTitle">Create New Profile</h2>
       </div>
       <button type="button" id="profileModalClose" class="icon-btn" title="Close" aria-label="Close">✕</button>
@@ -183,13 +376,19 @@
     <!-- Modal Tab Bar -->
     <div class="modal-tabs" role="tablist">
       <button type="button" class="modal-tab-btn active" data-tab="tabGeneral" role="tab" aria-selected="true">
-        <span class="tab-icon">🗂️</span> <span data-i18n="tabGeneral">General & Storage</span>
+        <span class="tab-icon" aria-hidden="true">🗂️</span> <span data-i18n="tabGeneral">General &amp; Storage</span>
       </button>
       <button type="button" class="modal-tab-btn" data-tab="tabFingerprint" role="tab" aria-selected="false">
-        <span class="tab-icon">🛡️</span> <span data-i18n="tabFingerprint">Identity & Hardware</span>
+        <span class="tab-icon" aria-hidden="true">🛡️</span> <span data-i18n="tabFingerprint">Identity &amp; Hardware</span>
       </button>
       <button type="button" class="modal-tab-btn" data-tab="tabProxy" role="tab" aria-selected="false">
-        <span class="tab-icon">🌐</span> <span data-i18n="tabProxy">Proxy Tunnel</span>
+        <span class="tab-icon" aria-hidden="true">🌐</span> <span data-i18n="tabProxy">Proxy Tunnel</span>
+      </button>
+      <button type="button" class="modal-tab-btn" data-tab="tabExtensions" role="tab" aria-selected="false">
+        <span class="tab-icon" aria-hidden="true">🧩</span> <span data-i18n="tabExtensions">Extensions &amp; Cookies</span>
+      </button>
+      <button type="button" class="modal-tab-btn" data-tab="tabActivity" role="tab" aria-selected="false">
+        <span class="tab-icon" aria-hidden="true">📜</span> <span data-i18n="tabActivity">Activity Timeline</span>
       </button>
     </div>
 
@@ -198,291 +397,388 @@
 
       <div class="modal-body-scroll">
         <!-- TAB 1: General & Storage -->
-      <div id="tabGeneral" class="tab-pane active" role="tabpanel">
-        <div class="form-section">
-          <div class="section-title" data-i18n="secGeneral">1. General Information</div>
-          <div class="field">
-            <label for="profileName" data-i18n="lblProfileName">Profile Name</label>
-            <input type="text" id="profileName" name="name" maxlength="60" required autocomplete="off" data-i18n="placeholderName" placeholder="e.g.: Main Account, Trading, Telegram, Work">
-            <span class="hint"><span id="nameCounter">0 / 60</span> — <span data-i18n="maxChars">max 60 characters</span></span>
-          </div>
-
-          <fieldset class="field">
-            <legend data-i18n="lblColorTag">Color Tag</legend>
-            <div id="colorChoices" class="color-choices" role="radiogroup" aria-label="Profile color">
-              <label class="color-option" title="Blue"><input type="radio" name="color" value="#4f8cff" checked><span class="swatch" style="background:#4f8cff" aria-hidden="true"></span><span class="sr-only">Blue</span></label>
-              <label class="color-option" title="Green"><input type="radio" name="color" value="#22c55e"><span class="swatch" style="background:#22c55e" aria-hidden="true"></span><span class="sr-only">Green</span></label>
-              <label class="color-option" title="Orange"><input type="radio" name="color" value="#f59e0b"><span class="swatch" style="background:#f59e0b" aria-hidden="true"></span><span class="sr-only">Orange</span></label>
-              <label class="color-option" title="Red"><input type="radio" name="color" value="#ef4444"><span class="swatch" style="background:#ef4444" aria-hidden="true"></span><span class="sr-only">Red</span></label>
-              <label class="color-option" title="Purple"><input type="radio" name="color" value="#a78bfa"><span class="swatch" style="background:#a78bfa" aria-hidden="true"></span><span class="sr-only">Purple</span></label>
-              <label class="color-option" title="Pink"><input type="radio" name="color" value="#ec4899"><span class="swatch" style="background:#ec4899" aria-hidden="true"></span><span class="sr-only">Pink</span></label>
-              <label class="color-option" title="Teal"><input type="radio" name="color" value="#14b8a6"><span class="swatch" style="background:#14b8a6" aria-hidden="true"></span><span class="sr-only">Teal</span></label>
-              <label class="color-option" title="Yellow"><input type="radio" name="color" value="#eab308"><span class="swatch" style="background:#eab308" aria-hidden="true"></span><span class="sr-only">Yellow</span></label>
-            </div>
-          </fieldset>
-
-          <div class="field">
-            <label for="startupUrl"><span data-i18n="lblStartupUrl">Startup URL</span> <span class="optional" data-i18n="lblStartupUrlOptional">(Optional - Default: Secure Start Page)</span></label>
-            <input type="text" id="startupUrl" name="startupUrl" dir="ltr" inputmode="url" autocomplete="off" placeholder="https://www.google.com">
-            <span class="hint" data-i18n="hintStartupUrl">If left empty, the secure private start page will open.</span>
-          </div>
-
-          <label class="storage-card">
-            <input type="checkbox" id="profileSaveData" checked>
-            <div class="storage-info">
-              <span class="storage-title" data-i18n="lblSaveData">💾 Persistent Storage (History, cookies, and logins remain saved)</span>
-              <span class="storage-desc" data-i18n="hintSaveData">When enabled, accounts and cookies persist across sessions. When unchecked, session is 100% ephemeral and destroyed on close.</span>
-            </div>
-          </label>
-
-          <div class="field">
-            <label for="profileTags"><span data-i18n="lblTags">Tags</span> <span class="optional" data-i18n="lblTagsOptional">(Comma separated - e.g.: Crypto, Work, Social)</span></label>
-            <input type="text" id="profileTags" name="tags" data-i18n="placeholderTags" placeholder="Crypto, Social, Main">
-          </div>
-
-          <div class="field">
-            <label for="profileNotes"><span data-i18n="lblNotes">Notes & Reminders</span> <span class="optional" data-i18n="lblOptional">(Optional)</span></label>
-            <textarea id="profileNotes" name="notes" rows="3" data-i18n="placeholderNotes" placeholder="Account notes, recovery email, credentials reminder..."></textarea>
-          </div>
-        </div>
-      </div>
-
-      <!-- TAB 2: Hardware & Anti-Detect -->
-      <div id="tabFingerprint" class="tab-pane" role="tabpanel" hidden>
-        <div class="form-section highlight-section">
-          <div class="section-head">
-            <div class="section-title" data-i18n="secFingerprint">2. Digital Identity & Anti-Detect Fingerprint</div>
-            <div class="quick-action-group">
-              <button type="button" id="btnGoogleSafePersona" class="btn btn-primary btn-sm btn-google-safe" data-i18n="btnGoogleSafePersona" title="Generate Google/Gmail Safe Persona with 100% attribute harmony">✨ Google & Gmail Safe</button>
-              <button type="button" id="btnAutoDetectIp" class="btn btn-secondary btn-sm" data-i18n="btnAutoDetectIp" title="Auto-detect timezone & language based on current IP">⚡ Auto-Detect with IP</button>
-              <button type="button" id="btnSmartRandomize" class="btn btn-secondary btn-sm" data-i18n="btnSmartRandomize" title="Generate realistic random fingerprint">🎲 Smart Randomize</button>
-            </div>
-          </div>
-
-          <div id="fpHarmonyBox" class="harmony-status-box harmony-ok">
-            <div class="harmony-status-icon" id="fpHarmonyIcon">🛡️</div>
-            <div class="harmony-status-content">
-              <div class="harmony-status-title" id="fpHarmonyTitle">هماهنگی مشخصات: کامل و طبیعی (100% Consistent)</div>
-              <div class="harmony-status-desc" id="fpHarmonyDesc">سیستم عامل، کارت گرافیک، تایم‌زون و موتور صوتی بدون هیچ تناقضی تنظیم شده‌اند.</div>
-            </div>
-            <span class="harmony-badge" id="fpHarmonyBadge">ایده‌آل برای گوگل و کلودفلر</span>
-          </div>
-
-          <div class="fields-row">
-            <div class="field col-half">
-              <label for="fpOs" data-i18n="lblOs">Operating System</label>
-              <select id="fpOs" class="select-input">
-                <option value="windows" selected>Windows 11 (Build 22631)</option>
-                <option value="windows10">Windows 10 (Build 19045)</option>
-                <option value="mac">macOS Sonoma (14.5)</option>
-                <option value="linux">Linux (Ubuntu 24.04 LTS)</option>
-              </select>
-            </div>
-
-            <div class="field col-half">
-              <label for="fpResolution" data-i18n="lblResolution">Monitor Resolution</label>
-              <select id="fpResolution" class="select-input">
-                <option value="1920x1080">1920 × 1080 (FHD Common)</option>
-                <option value="1536x864">1536 × 864 (Laptop)</option>
-                <option value="1440x900">1440 × 900 (MacBook)</option>
-                <option value="2560x1440">2560 × 1440 (2K QHD)</option>
-                <option value="1366x768">1366 × 768 (Standard)</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="fields-row">
-            <div class="field col-half">
-              <label for="fpTimezone" data-i18n="lblTimezone">Timezone (Sync with IP / Proxy)</label>
-              <select id="fpTimezone" class="select-input">
-                <option value="system">Local System Timezone</option>
-                <option value="America/New_York" selected>United States / East (New York - GMT-5/4)</option>
-                <option value="America/Chicago">United States / Central (Chicago - GMT-6/5)</option>
-                <option value="America/Los_Angeles">United States / West (Los Angeles - GMT-8/7)</option>
-                <option value="Europe/London">United Kingdom (London - GMT+0/1)</option>
-                <option value="Europe/Berlin">Germany (Berlin / Frankfurt - GMT+1/2)</option>
-                <option value="Europe/Paris">France (Paris - GMT+1/2)</option>
-                <option value="Europe/Amsterdam">Netherlands (Amsterdam - GMT+1/2)</option>
-                <option value="Europe/Istanbul">Turkey (Istanbul - GMT+3)</option>
-                <option value="Europe/Helsinki">Finland (Helsinki - GMT+2/3)</option>
-                <option value="Asia/Dubai">UAE (Dubai - GMT+4)</option>
-                <option value="Asia/Singapore">Singapore (Singapore - GMT+8)</option>
-                <option value="Asia/Tehran">Iran (Tehran - GMT+3:30)</option>
-                <option value="UTC">Coordinated Universal Time (UTC)</option>
-              </select>
-            </div>
-
-            <div class="field col-half">
-              <label for="fpLanguage" data-i18n="lblLanguage">Browser Language</label>
-              <select id="fpLanguage" class="select-input">
-                <option value="en-US" selected>English (en-US) - International</option>
-                <option value="de-DE">Deutsch (de-DE)</option>
-                <option value="fr-FR">Français (fr-FR)</option>
-                <option value="tr-TR">Türkçe (tr-TR)</option>
-                <option value="fa-IR">فارسی (fa-IR)</option>
-                <option value="ru-RU">Русский (ru-RU)</option>
-                <option value="ar-AE">العربية (ar-AE)</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="field">
-            <label for="fpGpu" data-i18n="lblGpu">Graphics Card & WebGL Renderer</label>
-            <select id="fpGpu" class="select-input">
-              <optgroup label="NVIDIA GeForce (RTX 40 & 30 Series)" data-group="nvidia">
-                <option value="nvidia-rtx4090">NVIDIA GeForce RTX 4090 (Ultra Flagship)</option>
-                <option value="nvidia-rtx4080">NVIDIA GeForce RTX 4080 (High-End Gaming)</option>
-                <option value="nvidia-rtx4070" selected>NVIDIA GeForce RTX 4070 (Desktop Gaming)</option>
-                <option value="nvidia-rtx4060ti">NVIDIA GeForce RTX 4060 Ti (Modern 40-Series)</option>
-                <option value="nvidia-rtx3080">NVIDIA GeForce RTX 3080 (Desktop Gaming)</option>
-                <option value="nvidia-rtx3070">NVIDIA GeForce RTX 3070 (High Performance)</option>
-                <option value="nvidia-rtx3060">NVIDIA GeForce RTX 3060 (Popular Gaming)</option>
-                <option value="nvidia-rtx3050-lap">NVIDIA GeForce RTX 3050 Laptop (Gaming Laptop)</option>
-                <option value="nvidia-gtx1660s">NVIDIA GeForce GTX 1660 SUPER (Standard)</option>
-              </optgroup>
-              <optgroup label="AMD Radeon (RX 7000 & 6000 Series)" data-group="amd">
-                <option value="amd-rx7900xtx">AMD Radeon RX 7900 XTX (Flagship AMD)</option>
-                <option value="amd-rx7800">AMD Radeon RX 7800 XT (High-End AMD)</option>
-                <option value="amd-rx6700xt">AMD Radeon RX 6700 XT (Popular AMD)</option>
-                <option value="amd-rx6600">AMD Radeon RX 6600 (Stable AMD)</option>
-              </optgroup>
-              <optgroup label="Intel Graphics (Arc, Iris, UHD)" data-group="intel">
-                <option value="intel-arc-a770">Intel(R) Arc(TM) A770 Graphics (Dedicated Intel)</option>
-                <option value="intel-arc-a750">Intel(R) Arc(TM) A750 Graphics (Dedicated Intel)</option>
-                <option value="intel-iris-xe">Intel(R) Iris(R) Xe Graphics (Integrated Laptop)</option>
-                <option value="intel-uhd-770">Intel(R) UHD Graphics 770 (Core 12/13/14th Gen)</option>
-              </optgroup>
-              <optgroup label="Apple Silicon (M3, M2, M1)" data-group="apple">
-                <option value="apple-m3-max">Apple M3 Max (MacBook Pro Flagship)</option>
-                <option value="apple-m3">Apple M3 Pro (MacBook Pro)</option>
-                <option value="apple-m2-pro">Apple M2 Pro (MacBook Air/Pro)</option>
-                <option value="apple-m1">Apple M1 (Mac Mini / Air)</option>
-              </optgroup>
-            </select>
-          </div>
-
-          <div class="fields-row">
-            <div class="field col-half">
-              <label for="fpCores" data-i18n="lblCores">CPU Cores</label>
-              <select id="fpCores" class="select-input">
-                <option value="4">4 Cores</option>
-                <option value="6">6 Cores</option>
-                <option value="8" selected>8 Cores (Standard)</option>
-                <option value="12">12 Cores</option>
-                <option value="16">16 Cores (Professional)</option>
-              </select>
-            </div>
-
-            <div class="field col-half">
-              <label for="fpMemory" data-i18n="lblMemory">Device Memory (RAM)</label>
-              <select id="fpMemory" class="select-input">
-                <option value="4">4 GB</option>
-                <option value="8">8 GB</option>
-                <option value="16" selected>16 GB</option>
-                <option value="32">32 GB</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="checkbox-grid">
-            <label class="check-item check-highlight">
-              <input type="checkbox" id="fpCaptchaSafe" checked>
-              <span data-i18n="chkCaptchaSafe">🛡️ Cloudflare Turnstile & Captcha Safe Compatibility</span>
-            </label>
-            <label class="check-item">
-              <input type="checkbox" id="fpCanvasNoise" checked>
-              <span data-i18n="chkCanvasNoise">Canvas Noise Protection</span>
-            </label>
-            <label class="check-item">
-              <input type="checkbox" id="fpAudioNoise" checked>
-              <span data-i18n="chkAudioNoise">AudioContext Noise Protection</span>
-            </label>
-            <label class="check-item">
-              <input type="checkbox" id="fpWebglNoise" checked>
-              <span data-i18n="chkWebglNoise">WebGL Buffer Emulation</span>
-            </label>
-            <label class="check-item">
-              <input type="checkbox" id="fpWebrtcProtection" checked>
-              <span data-i18n="chkWebrtcProtection">WebRTC IP Leak Protection</span>
-            </label>
-            <label class="check-item check-highlight-green">
-              <input type="checkbox" id="fpDnsProtection" checked>
-              <span data-i18n="chkDnsProtection">🔒 DNS Leak Protection & Secure DoH</span>
-            </label>
-          </div>
-        </div>
-      </div>
-
-      <!-- TAB 3: Proxy Settings -->
-      <div id="tabProxy" class="tab-pane" role="tabpanel" hidden>
-        <div class="form-section">
-          <div class="section-title" data-i18n="secProxy">3. Proxy Settings (Optional)</div>
-          
-          <label class="check-item check-primary">
-            <input type="checkbox" id="proxyEnabled">
-            <span data-i18n="chkProxyEnabled">Use dedicated proxy for this browser</span>
-          </label>
-
-          <div id="proxyFieldsWrap" class="proxy-fields" hidden>
-            <div class="field proxy-picker-field">
-              <div class="proxy-picker-header">
-                <label for="profileProxyPicker">
-                  <span>🌐</span> <span data-i18n="lblSelectFromManager">Select Saved Proxy:</span>
-                </label>
-                <button type="button" id="btnOpenProxyManagerFromProfile" class="btn-link-action" data-i18n="btnManageProxies">
-                  ⚡ Open Proxy Manager
-                </button>
-              </div>
-              <select id="profileProxyPicker" class="select-input">
-                <option value="" data-i18n="optCustomProxy">-- Manual Configuration --</option>
-              </select>
-            </div>
+        <div id="tabGeneral" class="tab-pane active" role="tabpanel">
+          <div class="form-section">
+            <div class="section-title" data-i18n="secGeneral">1. General Information</div>
 
             <div class="fields-row">
+              <div class="field col-twothird">
+                <label for="profileName" data-i18n="lblProfileName">Profile Name</label>
+                <input type="text" id="profileName" name="name" maxlength="60" required autocomplete="off" data-i18n="placeholderName" placeholder="e.g.: Main Account, Trading, Telegram, Work">
+                <span class="hint"><span id="nameCounter">0 / 60</span> — <span data-i18n="maxChars">max 60 characters</span></span>
+              </div>
               <div class="field col-third">
-                <label for="proxyType" data-i18n="lblProxyType">Proxy Type</label>
-                <select id="proxyType" class="select-input">
-                  <option value="http">HTTP / HTTPS</option>
-                  <option value="socks5">SOCKS5</option>
+                <label for="profileStatus" data-i18n="lblProfileStatus">Status</label>
+                <select id="profileStatus" class="select-input">
+                  <option value="ready" data-i18n="statusReady">Ready</option>
+                  <option value="review" data-i18n="statusReview">Review</option>
+                  <option value="archived" data-i18n="statusArchived">Archived</option>
                 </select>
               </div>
-              <div class="field col-twothird">
-                <label for="proxyHost" data-i18n="lblProxyHost">Host / Server IP</label>
-                <input type="text" id="proxyHost" dir="ltr" placeholder="127.0.0.1 or proxy.example.com">
+            </div>
+
+            <div class="fields-row">
+              <div class="field col-half">
+                <label for="profileGroup" data-i18n="lblProfileGroup">Group / Folder</label>
+                <input type="text" id="profileGroup" name="group" list="groupSuggestions" maxlength="40" autocomplete="off" data-i18n="placeholderGroup" placeholder="e.g.: Clients, E-Commerce, Crypto">
+              </div>
+              <div class="field col-half" style="justify-content: flex-end;">
+                <label class="check-item check-primary" style="margin-top: 20px;">
+                  <input type="checkbox" id="profilePinned">
+                  <span data-i18n="chkPinned">★ Pin profile to top / favorites</span>
+                </label>
+              </div>
+            </div>
+
+            <fieldset class="field">
+              <legend data-i18n="lblColorTag">Color Tag</legend>
+              <div id="colorChoices" class="color-choices" role="radiogroup" aria-label="Profile color">
+                <label class="color-option" title="Blue"><input type="radio" name="color" value="#4f8cff" checked><span class="swatch" style="background:#4f8cff" aria-hidden="true"></span><span class="sr-only">Blue</span></label>
+                <label class="color-option" title="Green"><input type="radio" name="color" value="#22c55e"><span class="swatch" style="background:#22c55e" aria-hidden="true"></span><span class="sr-only">Green</span></label>
+                <label class="color-option" title="Orange"><input type="radio" name="color" value="#f59e0b"><span class="swatch" style="background:#f59e0b" aria-hidden="true"></span><span class="sr-only">Orange</span></label>
+                <label class="color-option" title="Red"><input type="radio" name="color" value="#ef4444"><span class="swatch" style="background:#ef4444" aria-hidden="true"></span><span class="sr-only">Red</span></label>
+                <label class="color-option" title="Purple"><input type="radio" name="color" value="#a78bfa"><span class="swatch" style="background:#a78bfa" aria-hidden="true"></span><span class="sr-only">Purple</span></label>
+                <label class="color-option" title="Pink"><input type="radio" name="color" value="#ec4899"><span class="swatch" style="background:#ec4899" aria-hidden="true"></span><span class="sr-only">Pink</span></label>
+                <label class="color-option" title="Teal"><input type="radio" name="color" value="#14b8a6"><span class="swatch" style="background:#14b8a6" aria-hidden="true"></span><span class="sr-only">Teal</span></label>
+                <label class="color-option" title="Yellow"><input type="radio" name="color" value="#eab308"><span class="swatch" style="background:#eab308" aria-hidden="true"></span><span class="sr-only">Yellow</span></label>
+              </div>
+            </fieldset>
+
+            <!-- Multi-Tab Startup URLs Editor -->
+            <div class="field">
+              <div class="field-header-inline">
+                <label data-i18n="lblStartupUrls">Startup Tabs &amp; URLs</label>
+                <button type="button" id="btnAddStartupUrl" class="btn btn-secondary btn-xs" data-i18n="btnAddStartupUrl">＋ Add Tab URL</button>
+              </div>
+              <div id="startupUrlsList" class="dynamic-list"></div>
+              <span class="hint" data-i18n="hintStartupUrl">If left empty, the secure private start page will open. Add multiple URLs to launch several tabs at once.</span>
+            </div>
+
+            <label class="storage-card">
+              <input type="checkbox" id="profileSaveData" checked>
+              <div class="storage-info">
+                <span class="storage-title" data-i18n="lblSaveData">💾 Persistent Storage (History, cookies, and logins remain saved)</span>
+                <span class="storage-desc" data-i18n="hintSaveData">When enabled, accounts and cookies persist across sessions. When unchecked, session is 100% ephemeral and destroyed on close.</span>
+              </div>
+            </label>
+
+            <!-- Disk Usage & Safe Cache Clean (visible in edit mode) -->
+            <div id="modalStorageBar" class="modal-storage-bar" hidden>
+              <div class="modal-storage-meta">
+                <span class="storage-bar-label" data-i18n="lblDiskUsage">Disk Storage:</span>
+                <strong id="modalDiskUsageVal" class="mono">0 MB</strong>
+                <span id="modalCacheSizeVal" class="hint"></span>
+              </div>
+              <div class="modal-storage-actions">
+                <button type="button" id="btnModalCleanCache" class="btn btn-secondary btn-sm">
+                  <span aria-hidden="true">🧽</span> <span data-i18n="btnSafeCleanCache">Safe Cache Clean (Keep Logins)</span>
+                </button>
+                <button type="button" id="btnModalWipeData" class="btn btn-danger btn-sm">
+                  <span aria-hidden="true">🧹</span> <span data-i18n="btnClearProfileData">Clear All Data</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="profileTags"><span data-i18n="lblTags">Tags</span> <span class="optional" data-i18n="lblTagsOptional">(Comma separated - e.g.: Crypto, Work, Social)</span></label>
+              <input type="text" id="profileTags" name="tags" data-i18n="placeholderTags" placeholder="Crypto, Social, Main">
+            </div>
+
+            <div class="field">
+              <label for="profileNotes"><span data-i18n="lblNotes">Notes &amp; Reminders</span> <span class="optional" data-i18n="lblOptional">(Optional)</span></label>
+              <textarea id="profileNotes" name="notes" rows="3" data-i18n="placeholderNotes" placeholder="Account notes, recovery email, credentials reminder..."></textarea>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: Hardware & Anti-Detect -->
+        <div id="tabFingerprint" class="tab-pane" role="tabpanel" hidden>
+          <div class="form-section highlight-section">
+            <div class="section-head">
+              <div class="section-title" data-i18n="secFingerprint">2. Digital Identity &amp; Anti-Detect Fingerprint</div>
+              <div class="quick-action-group">
+                <button type="button" id="btnWhoerVpnSafe" class="btn btn-primary btn-sm" data-i18n="btnWhoerVpnSafe" title="Match Linux TCP/IP exit (VPN/AWS/V2Ray) for 100% Whoer score">🛡️ Whoer &amp; VPN 100%</button>
+                <button type="button" id="btnGoogleSafePersona" class="btn btn-primary btn-sm btn-google-safe" data-i18n="btnGoogleSafePersona" title="Generate Google/Gmail Safe Persona with 100% attribute harmony">✨ Google &amp; Gmail Safe</button>
+                <button type="button" id="btnAutoDetectIp" class="btn btn-secondary btn-sm" data-i18n="btnAutoDetectIp" title="Auto-detect timezone &amp; language based on current IP">⚡ Auto-Detect with IP</button>
+                <button type="button" id="btnSmartRandomize" class="btn btn-secondary btn-sm" data-i18n="btnSmartRandomize" title="Generate realistic random fingerprint">🎲 Smart Randomize</button>
+              </div>
+            </div>
+
+            <div id="fpHarmonyBox" class="harmony-status-box harmony-ok">
+              <div class="harmony-status-icon" id="fpHarmonyIcon">🛡️</div>
+              <div class="harmony-status-content">
+                <div class="harmony-status-title" id="fpHarmonyTitle">Fingerprint Harmony: 100% Consistent ✓</div>
+                <div class="harmony-status-desc" id="fpHarmonyDesc">OS, GPU, timezone, and audio profile are aligned without contradictions.</div>
+              </div>
+              <span class="harmony-badge" id="fpHarmonyBadge">Ideal for Google &amp; Cloudflare</span>
+            </div>
+
+            <!-- OS Consistency Notice per AGENTS.md -->
+            <div id="osConsistencyNotice" class="os-consistency-notice">
+              <span aria-hidden="true">ℹ️</span>
+              <div>
+                <strong data-i18n="osNoticeTitle">OS &amp; Network Consistency Notice:</strong>
+                <span data-i18n="osNoticeDesc">Font metrics and network latency depend on host OS fonts and physical proxy/VPN distance. For highest trust on Windows hosts, match the profile OS to Windows or run on a native environment.</span>
               </div>
             </div>
 
             <div class="fields-row">
-              <div class="field col-third">
-                <label for="proxyPort" data-i18n="lblProxyPort">Port</label>
-                <input type="text" id="proxyPort" dir="ltr" inputmode="numeric" placeholder="8080">
+              <div class="field col-half">
+                <label for="fpOs" data-i18n="lblOs">Operating System</label>
+                <select id="fpOs" class="select-input">
+                  <option value="windows" selected>Windows 11 (Build 22631)</option>
+                  <option value="windows10">Windows 10 (Build 19045)</option>
+                  <option value="mac">macOS Sonoma (14.5)</option>
+                  <option value="linux">Linux (Ubuntu 24.04 LTS)</option>
+                </select>
               </div>
-              <div class="field col-third">
-                <label for="proxyUser"><span data-i18n="lblProxyUser">Username</span> <span class="optional" data-i18n="lblOptional">(Optional)</span></label>
-                <input type="text" id="proxyUser" dir="ltr" placeholder="Optional">
-              </div>
-              <div class="field col-third">
-                <label for="proxyPass"><span data-i18n="lblProxyPass">Password</span> <span class="optional" data-i18n="lblOptional">(Optional)</span></label>
-                <input type="password" id="proxyPass" dir="ltr" placeholder="Optional">
+
+              <div class="field col-half">
+                <label for="fpResolution" data-i18n="lblResolution">Monitor Resolution</label>
+                <select id="fpResolution" class="select-input">
+                  <option value="1920x1080">1920 × 1080 (FHD Common)</option>
+                  <option value="1536x864">1536 × 864 (Laptop)</option>
+                  <option value="1440x900">1440 × 900 (MacBook)</option>
+                  <option value="2560x1440">2560 × 1440 (2K QHD)</option>
+                  <option value="1366x768">1366 × 768 (Standard)</option>
+                </select>
               </div>
             </div>
 
-            <div class="proxy-action-bar">
-              <button type="button" id="btnTestProxy" class="btn btn-secondary btn-sm" data-i18n="btnTestProxy" title="Test proxy ping and connectivity">⚡ Test Proxy Connection</button>
-              <span id="proxyTestResult" class="proxy-test-badge" hidden></span>
+            <div class="fields-row">
+              <div class="field col-half">
+                <label for="fpTimezone" data-i18n="lblTimezone">Timezone (Sync with IP / Proxy)</label>
+                <select id="fpTimezone" class="select-input">
+                  <option value="system">Local System Timezone</option>
+                  <option value="America/New_York" selected>United States / East (New York - GMT-5/4)</option>
+                  <option value="America/Chicago">United States / Central (Chicago - GMT-6/5)</option>
+                  <option value="America/Los_Angeles">United States / West (Los Angeles - GMT-8/7)</option>
+                  <option value="Europe/London">United Kingdom (London - GMT+0/1)</option>
+                  <option value="Europe/Berlin">Germany (Berlin / Frankfurt - GMT+1/2)</option>
+                  <option value="Europe/Paris">France (Paris - GMT+1/2)</option>
+                  <option value="Europe/Amsterdam">Netherlands (Amsterdam - GMT+1/2)</option>
+                  <option value="Europe/Istanbul">Turkey (Istanbul - GMT+3)</option>
+                  <option value="Europe/Helsinki">Finland (Helsinki - GMT+2/3)</option>
+                  <option value="Asia/Dubai">UAE (Dubai - GMT+4)</option>
+                  <option value="Asia/Singapore">Singapore (Singapore - GMT+8)</option>
+                  <option value="Asia/Tehran">Iran (Tehran - GMT+3:30)</option>
+                  <option value="UTC">Coordinated Universal Time (UTC)</option>
+                </select>
+              </div>
+
+              <div class="field col-half">
+                <label for="fpLanguage" data-i18n="lblLanguage">Browser Language</label>
+                <select id="fpLanguage" class="select-input">
+                  <option value="en-US" selected>English (en-US) - International</option>
+                  <option value="de-DE">Deutsch (de-DE)</option>
+                  <option value="fr-FR">Français (fr-FR)</option>
+                  <option value="tr-TR">Türkçe (tr-TR)</option>
+                  <option value="fa-IR">فارسی (fa-IR)</option>
+                  <option value="ru-RU">Русский (ru-RU)</option>
+                  <option value="ar-AE">العربية (ar-AE)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="fpGpu" data-i18n="lblGpu">Graphics Card &amp; WebGL Renderer</label>
+              <select id="fpGpu" class="select-input">
+                <optgroup label="NVIDIA GeForce (RTX 40 &amp; 30 Series)" data-group="nvidia">
+                  <option value="nvidia-rtx4090">NVIDIA GeForce RTX 4090 (Ultra Flagship)</option>
+                  <option value="nvidia-rtx4080">NVIDIA GeForce RTX 4080 (High-End Gaming)</option>
+                  <option value="nvidia-rtx4070" selected>NVIDIA GeForce RTX 4070 (Desktop Gaming)</option>
+                  <option value="nvidia-rtx4060ti">NVIDIA GeForce RTX 4060 Ti (Modern 40-Series)</option>
+                  <option value="nvidia-rtx3080">NVIDIA GeForce RTX 3080 (Desktop Gaming)</option>
+                  <option value="nvidia-rtx3070">NVIDIA GeForce RTX 3070 (High Performance)</option>
+                  <option value="nvidia-rtx3060">NVIDIA GeForce RTX 3060 (Popular Gaming)</option>
+                  <option value="nvidia-rtx3050-lap">NVIDIA GeForce RTX 3050 Laptop (Gaming Laptop)</option>
+                  <option value="nvidia-gtx1660s">NVIDIA GeForce GTX 1660 SUPER (Standard)</option>
+                </optgroup>
+                <optgroup label="AMD Radeon (RX 7000 &amp; 6000 Series)" data-group="amd">
+                  <option value="amd-rx7900xtx">AMD Radeon RX 7900 XTX (Flagship AMD)</option>
+                  <option value="amd-rx7800">AMD Radeon RX 7800 XT (High-End AMD)</option>
+                  <option value="amd-rx6700xt">AMD Radeon RX 6700 XT (Popular AMD)</option>
+                  <option value="amd-rx6600">AMD Radeon RX 6600 (Stable AMD)</option>
+                </optgroup>
+                <optgroup label="Intel Graphics (Arc, Iris, UHD)" data-group="intel">
+                  <option value="intel-arc-a770">Intel(R) Arc(TM) A770 Graphics (Dedicated Intel)</option>
+                  <option value="intel-arc-a750">Intel(R) Arc(TM) A750 Graphics (Dedicated Intel)</option>
+                  <option value="intel-iris-xe">Intel(R) Iris(R) Xe Graphics (Integrated Laptop)</option>
+                  <option value="intel-uhd-770">Intel(R) UHD Graphics 770 (Core 12/13/14th Gen)</option>
+                </optgroup>
+                <optgroup label="Apple Silicon (M3, M2, M1)" data-group="apple">
+                  <option value="apple-m3-max">Apple M3 Max (MacBook Pro Flagship)</option>
+                  <option value="apple-m3">Apple M3 Pro (MacBook Pro)</option>
+                  <option value="apple-m2-pro">Apple M2 Pro (MacBook Air/Pro)</option>
+                  <option value="apple-m1">Apple M1 (Mac Mini / Air)</option>
+                </optgroup>
+              </select>
+            </div>
+
+            <div class="fields-row">
+              <div class="field col-half">
+                <label for="fpCores" data-i18n="lblCores">CPU Cores</label>
+                <select id="fpCores" class="select-input">
+                  <option value="4">4 Cores</option>
+                  <option value="6">6 Cores</option>
+                  <option value="8" selected>8 Cores (Standard)</option>
+                  <option value="12">12 Cores</option>
+                  <option value="16">16 Cores (Professional)</option>
+                </select>
+              </div>
+
+              <div class="field col-half">
+                <label for="fpMemory" data-i18n="lblMemory">Device Memory (RAM)</label>
+                <select id="fpMemory" class="select-input">
+                  <option value="4">4 GB</option>
+                  <option value="8">8 GB</option>
+                  <option value="16" selected>16 GB</option>
+                  <option value="32">32 GB</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="checkbox-grid">
+              <label class="check-item check-highlight">
+                <input type="checkbox" id="fpCaptchaSafe" checked>
+                <span data-i18n="chkCaptchaSafe">🛡️ Cloudflare Turnstile &amp; Captcha Safe Compatibility</span>
+              </label>
+              <label class="check-item">
+                <input type="checkbox" id="fpCanvasNoise" checked>
+                <span data-i18n="chkCanvasNoise">Canvas Noise Protection</span>
+              </label>
+              <label class="check-item">
+                <input type="checkbox" id="fpAudioNoise" checked>
+                <span data-i18n="chkAudioNoise">AudioContext Noise Protection</span>
+              </label>
+              <label class="check-item">
+                <input type="checkbox" id="fpWebglNoise" checked>
+                <span data-i18n="chkWebglNoise">WebGL Buffer Emulation</span>
+              </label>
+              <label class="check-item">
+                <input type="checkbox" id="fpWebrtcProtection" checked>
+                <span data-i18n="chkWebrtcProtection">WebRTC IP Leak Protection</span>
+              </label>
+              <label class="check-item check-highlight-green">
+                <input type="checkbox" id="fpDnsProtection" checked>
+                <span data-i18n="chkDnsProtection">🔒 DNS Leak Protection &amp; Secure DoH</span>
+              </label>
             </div>
           </div>
         </div>
-      </div>
 
-      <!-- Security & Storage Notice -->
-      <div class="zero-data-note">
-        <span class="note-icon">🛡️</span>
-        <div class="note-text">
-          <strong data-i18n="noteTitle">Private Browser Pro Isolation & Storage:</strong>
-          <span data-i18n="noteDesc">In persistent mode, logins and cookies are isolated in dedicated profile storage. In ephemeral mode, all session data is permanently destroyed upon browser exit.</span>
+        <!-- TAB 3: Proxy Settings -->
+        <div id="tabProxy" class="tab-pane" role="tabpanel" hidden>
+          <div class="form-section">
+            <div class="section-title" data-i18n="secProxy">3. Proxy Settings (Optional)</div>
+
+            <label class="check-item check-primary">
+              <input type="checkbox" id="proxyEnabled">
+              <span data-i18n="chkProxyEnabled">Use dedicated proxy for this browser</span>
+            </label>
+
+            <div id="proxyFieldsWrap" class="proxy-fields" hidden>
+              <div class="field proxy-picker-field">
+                <div class="proxy-picker-header">
+                  <label for="profileProxyPicker">
+                    <span aria-hidden="true">🌐</span> <span data-i18n="lblSelectFromManager">Select Saved Proxy:</span>
+                  </label>
+                  <button type="button" id="btnOpenProxyManagerFromProfile" class="btn-link-action" data-i18n="btnManageProxies">
+                    ⚡ Open Proxy Manager
+                  </button>
+                </div>
+                <select id="profileProxyPicker" class="select-input">
+                  <option value="" data-i18n="optCustomProxy">-- Manual Configuration --</option>
+                </select>
+              </div>
+
+              <div class="field">
+                <label for="proxyName"><span data-i18n="lblProxyName">Proxy Name / Label</span> <span class="optional" data-i18n="lblOptional">(Optional)</span></label>
+                <input type="text" id="proxyName" maxlength="80" data-i18n="placeholderProxyName" placeholder="e.g. USA AWS Residential">
+              </div>
+
+              <div class="fields-row">
+                <div class="field col-third">
+                  <label for="proxyType" data-i18n="lblProxyType">Proxy Type</label>
+                  <select id="proxyType" class="select-input">
+                    <option value="http">HTTP / HTTPS</option>
+                    <option value="socks5">SOCKS5</option>
+                  </select>
+                </div>
+                <div class="field col-twothird">
+                  <label for="proxyHost" data-i18n="lblProxyHost">Host / Server IP</label>
+                  <input type="text" id="proxyHost" dir="ltr" placeholder="127.0.0.1 or proxy.example.com">
+                </div>
+              </div>
+
+              <div class="fields-row">
+                <div class="field col-third">
+                  <label for="proxyPort" data-i18n="lblProxyPort">Port</label>
+                  <input type="text" id="proxyPort" dir="ltr" inputmode="numeric" placeholder="8080">
+                </div>
+                <div class="field col-third">
+                  <label for="proxyUser"><span data-i18n="lblProxyUser">Username</span> <span class="optional" data-i18n="lblOptional">(Optional)</span></label>
+                  <input type="text" id="proxyUser" dir="ltr" placeholder="Optional">
+                </div>
+                <div class="field col-third">
+                  <label for="proxyPass"><span data-i18n="lblProxyPass">Password</span> <span class="optional" data-i18n="lblOptional">(Optional)</span></label>
+                  <input type="password" id="proxyPass" dir="ltr" placeholder="Optional">
+                </div>
+              </div>
+
+              <div class="proxy-action-bar">
+                <button type="button" id="btnTestProxy" class="btn btn-secondary btn-sm" data-i18n="btnTestProxy" title="Test proxy ping and connectivity">⚡ Test Proxy Connection</button>
+                <span id="proxyTestResult" class="proxy-test-badge" hidden></span>
+              </div>
+            </div>
+          </div>
         </div>
-      </div>
+
+        <!-- TAB 4: Custom Unpacked Extensions & Cookies -->
+        <div id="tabExtensions" class="tab-pane" role="tabpanel" hidden>
+          <div class="form-section">
+            <div class="section-head">
+              <div class="section-title" data-i18n="secExtensions">4. Custom Unpacked Extensions</div>
+              <button type="button" id="btnPickExtensionDir" class="btn btn-secondary btn-xs" data-i18n="btnBrowseExtFolder">📁 Browse Folder</button>
+            </div>
+            <p class="hint" data-i18n="hintExtensions">Load unpacked Chromium MV3/MV2 extension folders specifically for this profile (loaded alongside jozmoz anti-detect stealth engine).</p>
+            <div class="ext-add-row">
+              <input type="text" id="extensionPathInput" class="search" style="padding-inline-start:12px;" dir="ltr" data-i18n="placeholderExtPath" placeholder="C:\path\to\unpacked-extension">
+              <button type="button" id="btnAddExtensionPath" class="btn btn-primary btn-sm" data-i18n="btnAddExt">＋ Add</button>
+            </div>
+            <div id="extensionsList" class="extensions-list"></div>
+          </div>
+
+          <div class="form-section">
+            <div class="section-head">
+              <div class="section-title" data-i18n="secCookies">5. Cookie Manager (JSON &amp; Netscape)</div>
+              <button type="button" id="btnOpenCookiesFromModal" class="btn btn-primary btn-sm">
+                <span aria-hidden="true">🍪</span> <span data-i18n="btnOpenCookiesModal">Import / Export Cookies</span>
+              </button>
+            </div>
+            <p class="hint" id="modalCookiesHint" data-i18n="hintCookiesModal">Import or export cookies in JSON or Netscape HTTP Cookie File format for this profile. Save the profile first before managing cookies on a brand new profile.</p>
+          </div>
+        </div>
+
+        <!-- TAB 5: Profile Activity Timeline -->
+        <div id="tabActivity" class="tab-pane" role="tabpanel" hidden>
+          <div class="form-section">
+            <div class="section-head">
+              <div class="section-title" data-i18n="secProfileActivity">Profile Activity Timeline</div>
+              <button type="button" id="btnRefreshProfileActivity" class="btn btn-secondary btn-xs" data-i18n="btnRefresh">↻ Refresh</button>
+            </div>
+            <div id="profileActivityList" class="activity-timeline"></div>
+          </div>
+        </div>
+
+        <!-- Security & Storage Notice -->
+        <div class="zero-data-note">
+          <span class="note-icon" aria-hidden="true">🛡️</span>
+          <div class="note-text">
+            <strong data-i18n="noteTitle">jozmoz Profile Isolation &amp; Storage:</strong>
+            <span data-i18n="noteDesc">In persistent mode, logins and cookies are isolated in dedicated profile storage. In ephemeral mode, all session data is permanently destroyed upon browser exit.</span>
+          </div>
+        </div>
       </div>
       <!-- End modal-body-scroll -->
 
@@ -495,14 +791,305 @@
   </div>
 </div>
 
+<!-- Cookie Import/Export Modal -->
+<div id="cookieModal" class="modal-backdrop" hidden>
+  <div class="modal modal-lg" role="dialog" aria-modal="true" aria-labelledby="cookieModalTitle">
+    <div class="modal-head">
+      <div class="modal-head-title">
+        <span class="modal-icon" aria-hidden="true">🍪</span>
+        <div>
+          <h2 id="cookieModalTitle" data-i18n="cookieModalTitle">Cookie Import &amp; Export</h2>
+          <div class="modal-subtitle" id="cookieModalProfileName"></div>
+        </div>
+      </div>
+      <button type="button" id="cookieModalClose" class="icon-btn" title="Close" aria-label="Close">✕</button>
+    </div>
+
+    <div class="modal-tabs" role="tablist">
+      <button type="button" class="cookie-tab-btn modal-tab-btn active" data-cookie-tab="cookieImportPane" role="tab" aria-selected="true" data-i18n="cookieTabImport">Import Cookies</button>
+      <button type="button" class="cookie-tab-btn modal-tab-btn" data-cookie-tab="cookieExportPane" role="tab" aria-selected="false" data-i18n="cookieTabExport">Export Cookies</button>
+    </div>
+
+    <div class="modal-body-scroll">
+      <div id="cookieImportPane" class="cookie-pane active">
+        <div class="form-section">
+          <div class="fields-row">
+            <div class="field col-half">
+              <label for="cookieImportFormat" data-i18n="lblCookieFormat">Format</label>
+              <select id="cookieImportFormat" class="select-input">
+                <option value="auto" data-i18n="optCookieAuto">Auto-Detect (JSON / Netscape)</option>
+                <option value="json">JSON Array</option>
+                <option value="netscape">Netscape (.txt)</option>
+              </select>
+            </div>
+            <div class="field col-half" style="justify-content: flex-end;">
+              <label class="btn btn-secondary btn-sm file-upload-btn" style="margin-top:20px;">
+                <span aria-hidden="true">📂</span> <span data-i18n="btnLoadCookieFile">Load from File (.json / .txt)</span>
+                <input type="file" id="cookieFileInput" accept=".json,.txt" hidden>
+              </label>
+            </div>
+          </div>
+          <div class="field">
+            <label for="cookieImportText" data-i18n="lblCookiePaste">Paste Cookies</label>
+            <textarea id="cookieImportText" class="proxy-bulk-textarea" dir="ltr" rows="9" placeholder='[{"domain":".example.com","name":"session","value":"..."}]&#10;# or Netscape format:&#10;.example.com&#9;TRUE&#9;/&#9;TRUE&#9;1799999999&#9;session&#9;abc123'></textarea>
+          </div>
+          <div class="proxy-bulk-actions">
+            <button type="button" id="btnImportCookies" class="btn btn-primary btn-sm" data-i18n="btnDoImportCookies">🍪 Import Cookies to Profile</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="cookieExportPane" class="cookie-pane" hidden>
+        <div class="form-section">
+          <div class="fields-row">
+            <div class="field col-half">
+              <label for="cookieExportFormat" data-i18n="lblCookieExportFormat">Export Format</label>
+              <select id="cookieExportFormat" class="select-input">
+                <option value="json">JSON</option>
+                <option value="netscape">Netscape HTTP Cookie (.txt)</option>
+              </select>
+            </div>
+            <div class="field col-half" style="justify-content: flex-end;">
+              <button type="button" id="btnFetchExportCookies" class="btn btn-primary btn-sm" style="margin-top:20px;" data-i18n="btnFetchCookies">↻ Read Profile Cookies</button>
+            </div>
+          </div>
+          <div class="field">
+            <label for="cookieExportText" data-i18n="lblCookieOutput">Exported Output</label>
+            <textarea id="cookieExportText" class="proxy-bulk-textarea" dir="ltr" rows="9" readonly placeholder="Click Read Profile Cookies to export..."></textarea>
+          </div>
+          <div class="proxy-bulk-actions">
+            <button type="button" id="btnCopyExportCookies" class="btn btn-secondary btn-sm" data-i18n="btnCopy">📋 Copy</button>
+            <button type="button" id="btnDownloadExportCookies" class="btn btn-primary btn-sm" data-i18n="btnDownloadFile">⬇ Save File</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-actions">
+      <button type="button" id="btnCloseCookieModal" class="btn btn-ghost" data-i18n="close">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- Security Center Modal -->
+<div id="securityCenterModal" class="modal-backdrop" hidden>
+  <div class="modal modal-xl" role="dialog" aria-modal="true" aria-labelledby="securityCenterTitle">
+    <div class="modal-head">
+      <div class="modal-head-title">
+        <div class="modal-icon-badge" aria-hidden="true">🔐</div>
+        <div>
+          <h2 id="securityCenterTitle" data-i18n="securityCenterTitle">Security Center &amp; Automation</h2>
+          <div class="modal-subtitle" id="securityCenterSubtitle" data-i18n="securityCenterSubtitle">App Lock • Encrypted .jozmoz Bundles • Audit Log • Local Loopback API</div>
+        </div>
+      </div>
+      <button type="button" id="securityCenterClose" class="icon-btn" title="Close" aria-label="Close">✕</button>
+    </div>
+
+    <div class="modal-tabs" role="tablist">
+      <button type="button" class="sec-tab-btn modal-tab-btn active" data-sec-tab="secTabLock" role="tab" aria-selected="true">
+        <span class="tab-icon" aria-hidden="true">🔒</span> <span data-i18n="secTabLock">Master Password Lock</span>
+      </button>
+      <button type="button" class="sec-tab-btn modal-tab-btn" data-sec-tab="secTabBundle" role="tab" aria-selected="false">
+        <span class="tab-icon" aria-hidden="true">📦</span> <span data-i18n="secTabBundle">Encrypted .jozmoz Bundle</span>
+      </button>
+      <button type="button" class="sec-tab-btn modal-tab-btn" data-sec-tab="secTabAudit" role="tab" aria-selected="false">
+        <span class="tab-icon" aria-hidden="true">📜</span> <span data-i18n="secTabAudit">Activity Audit Log</span>
+      </button>
+      <button type="button" class="sec-tab-btn modal-tab-btn" data-sec-tab="secTabApi" role="tab" aria-selected="false">
+        <span class="tab-icon" aria-hidden="true">⚡</span> <span data-i18n="secTabApi">Loopback Automation API</span>
+      </button>
+    </div>
+
+    <div class="modal-body-scroll">
+      <!-- SEC TAB 1: Master Password Lock -->
+      <div id="secTabLock" class="sec-pane active">
+        <div class="form-section">
+          <div class="section-head">
+            <div class="section-title" data-i18n="secLockHeading">Master Password App Lock</div>
+            <span id="secLockStateBadge" class="status-badge status-checking">Checking…</span>
+          </div>
+          <p class="hint" data-i18n="secLockDesc">Protect your multi-profile workspace with a Master Password. When locked, profiles, proxies, and launch controls cannot be accessed without unlocking.</p>
+
+          <div class="sec-lock-actions-bar">
+            <button type="button" id="btnSecLockNow" class="btn btn-secondary btn-sm" hidden>
+              <span aria-hidden="true">🔒</span> <span data-i18n="btnLockWorkspaceNow">Lock Workspace Now</span>
+            </button>
+          </div>
+
+          <div class="fields-row">
+            <div class="form-section col-half" style="margin:0;">
+              <div class="section-title" id="secSetPassTitle" data-i18n="secSetPassTitle">Set / Change Master Password</div>
+              <div class="field" id="secCurrentPassWrap" hidden>
+                <label for="secCurrentPass" data-i18n="lblCurrentPassword">Current Password</label>
+                <input type="password" id="secCurrentPass" autocomplete="current-password">
+              </div>
+              <div class="field">
+                <label for="secNewPass" data-i18n="lblNewPassword">New Master Password</label>
+                <input type="password" id="secNewPass" autocomplete="new-password" minlength="4">
+              </div>
+              <div class="field">
+                <label for="secConfirmPass" data-i18n="lblConfirmPassword">Confirm Master Password</label>
+                <input type="password" id="secConfirmPass" autocomplete="new-password" minlength="4">
+              </div>
+              <button type="button" id="btnSetMasterPassword" class="btn btn-primary btn-sm" data-i18n="btnSaveMasterPass">🔐 Set Master Password</button>
+            </div>
+
+            <div class="form-section col-half" id="secDisablePassBox" style="margin:0;" hidden>
+              <div class="section-title" style="color: #f87171;" data-i18n="secDisablePassTitle">Disable App Lock</div>
+              <p class="hint" data-i18n="secDisablePassDesc">Enter your current Master Password to remove the workspace lock.</p>
+              <div class="field">
+                <label for="secDisablePassInput" data-i18n="lblCurrentPassword">Current Password</label>
+                <input type="password" id="secDisablePassInput" autocomplete="current-password">
+              </div>
+              <button type="button" id="btnDisableMasterPassword" class="btn btn-danger btn-sm" data-i18n="btnDisableMasterPass">🔓 Disable App Lock</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SEC TAB 2: Encrypted .jozmoz Bundle -->
+      <div id="secTabBundle" class="sec-pane" hidden>
+        <div class="fields-row">
+          <div class="form-section col-half">
+            <div class="section-title" data-i18n="bundleExportTitle">Export Encrypted .jozmoz Bundle</div>
+            <p class="hint" data-i18n="bundleExportDesc">Package selected or all profiles (and optional saved proxies) into an AES-256 encrypted .jozmoz archive.</p>
+            <div class="field">
+              <label for="bundleExportScope" data-i18n="lblBundleScope">Profiles to Export</label>
+              <select id="bundleExportScope" class="select-input">
+                <option value="all" data-i18n="optBundleAll">All Profiles</option>
+                <option value="selected" data-i18n="optBundleSelected">Currently Selected Profiles</option>
+              </select>
+            </div>
+            <label class="check-item">
+              <input type="checkbox" id="bundleIncludeProxies" checked>
+              <span data-i18n="chkIncludeProxies">Include saved proxies in encrypted bundle</span>
+            </label>
+            <div class="field">
+              <label for="bundleExportPass" data-i18n="lblBundlePassphrase">Encryption Passphrase</label>
+              <input type="password" id="bundleExportPass" autocomplete="new-password" placeholder="Minimum 6 characters">
+            </div>
+            <div class="field">
+              <label for="bundleExportPassConfirm" data-i18n="lblConfirmPassphrase">Confirm Passphrase</label>
+              <input type="password" id="bundleExportPassConfirm" autocomplete="new-password">
+            </div>
+            <button type="button" id="btnExportBundle" class="btn btn-primary btn-sm" data-i18n="btnExportBundle">📦 Export .jozmoz Bundle</button>
+          </div>
+
+          <div class="form-section col-half">
+            <div class="section-title" data-i18n="bundleImportTitle">Import Encrypted .jozmoz Bundle</div>
+            <p class="hint" data-i18n="bundleImportDesc">Restore profiles, identities, and proxies from an encrypted .jozmoz bundle file.</p>
+            <label class="check-item">
+              <input type="checkbox" id="bundleMergeCheck" checked>
+              <span data-i18n="chkBundleMerge">Merge with existing profiles (uncheck to replace)</span>
+            </label>
+            <div class="field">
+              <label for="bundleImportPass" data-i18n="lblBundlePassphrase">Decryption Passphrase</label>
+              <input type="password" id="bundleImportPass" autocomplete="current-password">
+            </div>
+            <div class="field">
+              <label class="btn btn-secondary btn-sm file-upload-btn">
+                <span aria-hidden="true">📂</span> <span id="bundleSelectedFileLabel" data-i18n="btnChooseBundleFile">Optional: Pick .jozmoz File (or use Native Dialog below)</span>
+                <input type="file" id="bundleFileInput" accept=".jozmoz" hidden>
+              </label>
+            </div>
+            <button type="button" id="btnImportBundle" class="btn btn-primary btn-sm" data-i18n="btnImportBundle">📥 Choose &amp; Import .jozmoz Bundle</button>
+            <div id="bundleStatusMsg" class="hint" hidden></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SEC TAB 3: Activity Audit Log -->
+      <div id="secTabAudit" class="sec-pane" hidden>
+        <div class="form-section">
+          <div class="section-head">
+            <div class="section-title" data-i18n="auditLogTitle">Security &amp; Activity Audit Log</div>
+            <div class="quick-action-group">
+              <input type="search" id="auditFilterInput" class="search search-sm" style="padding-inline-start:12px;" data-i18n="auditFilterPlaceholder" placeholder="Filter events or profiles...">
+              <button type="button" id="btnRefreshAuditLog" class="btn btn-secondary btn-xs" data-i18n="btnRefresh">↻ Refresh</button>
+              <button type="button" id="btnClearAuditLog" class="btn btn-danger btn-xs" data-i18n="btnClearLog">🗑 Clear Log</button>
+            </div>
+          </div>
+          <div class="proxy-table-container">
+            <div class="proxy-table-responsive" style="max-height: 380px;">
+              <table class="proxy-table">
+                <thead>
+                  <tr>
+                    <th style="width: 165px;" data-i18n="thTime">Time</th>
+                    <th style="width: 160px;" data-i18n="thEvent">Event</th>
+                    <th style="width: 160px;" data-i18n="thProfile">Profile</th>
+                    <th data-i18n="thDetails">Details</th>
+                  </tr>
+                </thead>
+                <tbody id="auditLogTableBody"></tbody>
+              </table>
+            </div>
+            <div id="auditLogEmpty" class="proxy-empty-state" hidden>
+              <div class="empty-icon" aria-hidden="true">📜</div>
+              <h3 data-i18n="auditEmptyTitle">No audit events recorded yet</h3>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SEC TAB 4: Local Loopback Automation API -->
+      <div id="secTabApi" class="sec-pane" hidden>
+        <div class="form-section">
+          <div class="section-head">
+            <div class="section-title" data-i18n="apiTitle">Optional Local Loopback Automation API</div>
+            <span class="badge-zero" data-i18n="apiLoopbackBadge">🔒 Strictly 127.0.0.1 Only</span>
+          </div>
+          <p class="hint" data-i18n="apiDesc">Allow local scripts, Playwright/Puppeteer, or automation tools on this machine to list, launch, and stop profiles over HTTP using Bearer Token authentication.</p>
+
+          <label class="check-item check-primary">
+            <input type="checkbox" id="apiEnabledCheck">
+            <span data-i18n="chkApiEnabled">Enable Local Automation HTTP Server (127.0.0.1)</span>
+          </label>
+
+          <div class="fields-row">
+            <div class="field col-third">
+              <label for="apiPortInput" data-i18n="lblApiPort">Port (1024–65535)</label>
+              <input type="text" id="apiPortInput" dir="ltr" inputmode="numeric" value="39145" placeholder="39145">
+            </div>
+            <div class="field col-twothird">
+              <label for="apiTokenInput" data-i18n="lblApiToken">Bearer Token</label>
+              <div class="ext-add-row">
+                <input type="password" id="apiTokenInput" dir="ltr" readonly>
+                <button type="button" id="btnToggleApiToken" class="btn btn-secondary btn-sm" title="Show/Hide Token">👁</button>
+                <button type="button" id="btnCopyApiToken" class="btn btn-secondary btn-sm" data-i18n="btnCopy">📋 Copy</button>
+                <button type="button" id="btnRotateApiToken" class="btn btn-secondary btn-sm" data-i18n="btnRotateToken">↻ Rotate</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="proxy-bulk-actions">
+            <button type="button" id="btnSaveApiSettings" class="btn btn-primary btn-sm" data-i18n="btnSaveApi">💾 Save API Settings</button>
+          </div>
+
+          <div class="api-docs-box" dir="ltr">
+            <div class="api-docs-title" data-i18n="apiQuickRef">Quick Endpoint Reference</div>
+            <pre id="apiQuickRefPre" class="mono">GET  http://127.0.0.1:39145/api/v1/profiles
+POST http://127.0.0.1:39145/api/v1/profiles/:id/launch
+POST http://127.0.0.1:39145/api/v1/profiles/:id/stop
+Header: Authorization: Bearer &lt;token&gt;</pre>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-actions">
+      <button type="button" id="btnCloseSecurityCenter" class="btn btn-ghost" data-i18n="close">Close</button>
+    </div>
+  </div>
+</div>
+
 <!-- Proxy Manager Modal -->
 <div id="proxyManagerModal" class="modal-backdrop" hidden>
   <div class="modal modal-xl" role="dialog" aria-modal="true" aria-labelledby="proxyManagerTitle">
     <div class="modal-head">
       <div class="modal-head-title">
-        <div class="modal-icon-badge">🌐</div>
+        <div class="modal-icon-badge" aria-hidden="true">🌐</div>
         <div>
-          <h2 id="proxyManagerTitle" data-i18n="proxyManagerTitle">Proxy Manager & Speed Test</h2>
+          <h2 id="proxyManagerTitle" data-i18n="proxyManagerTitle">Proxy Manager &amp; Speed Test</h2>
           <div class="modal-subtitle">
             <span id="proxyCountSummary">0 Proxies</span>
             <span class="meta-sep">•</span>
@@ -529,9 +1116,12 @@
           <button type="button" id="btnClearDeadProxies" class="btn btn-ghost btn-sm" data-i18n="btnClearDead">
             🧹 Remove Dead
           </button>
+          <button type="button" id="btnRoundRobinAssignProxies" class="btn btn-secondary btn-sm" data-i18n="btnRoundRobinAssign" hidden>
+            ↻ Assign Alive to Selected
+          </button>
         </div>
         <div class="proxy-toolbar-right">
-          <input type="search" id="proxyFilterInput" class="search search-sm" placeholder="Filter IP, host, country..." data-i18n="proxyFilterPlaceholder" autocomplete="off">
+          <input type="search" id="proxyFilterInput" class="search search-sm" placeholder="Filter IP, host, country, ISP..." data-i18n="proxyFilterPlaceholder" autocomplete="off">
         </div>
       </div>
 
@@ -552,7 +1142,7 @@
           <div>
             <h4 data-i18n="bulkImportTitle">Bulk Import Proxies</h4>
             <p class="bulk-hint" data-i18n="bulkImportHint">
-              Supported formats: <code>http://host:port:user:pass</code>, <code>socks5://host:port:user:pass</code>, <code>host:port:user:pass</code>, <code>host:port</code> (one proxy per line)
+              Supported formats: http://host:port:user:pass, socks5://user:pass@host:port, Name | host:port:user:pass, host:port (one per line)
             </p>
           </div>
           <div class="bulk-default-type">
@@ -563,7 +1153,10 @@
             </select>
           </div>
         </div>
-        <textarea id="proxyBulkInput" class="proxy-bulk-textarea" dir="ltr" rows="5" placeholder="http://185.220.101.5:8080:user1:pass123&#10;socks5://194.36.89.2:1080&#10;142.93.12.88:8080:admin:secret&#10;45.155.68.10:3128"></textarea>
+        <div class="proxy-bulk-name-row">
+          <input type="text" id="bulkProxyName" class="search" style="padding-inline-start:12px;" maxlength="72" data-i18n="placeholderBulkProxyName" placeholder="Optional proxy name / prefix (e.g. USA AWS)">
+        </div>
+        <textarea id="proxyBulkInput" class="proxy-bulk-textarea" dir="ltr" rows="5" placeholder="USA Main | http://185.220.101.5:8080:user1:pass123&#10;socks5://user:pass@194.36.89.2:1080&#10;142.93.12.88:8080:admin:secret&#10;45.155.68.10:3128"></textarea>
         <div class="proxy-bulk-actions">
           <button type="button" id="btnCancelBulkImport" class="btn btn-ghost btn-sm" data-i18n="cancel">Cancel</button>
           <button type="button" id="btnImportProxies" class="btn btn-primary btn-sm" data-i18n="btnImportProxies">Import Proxies</button>
@@ -576,12 +1169,12 @@
           <table class="proxy-table">
             <thead>
               <tr>
-                <th style="width: 140px;" data-i18n="thStatus">Status / Ping</th>
-                <th style="width: 90px;" data-i18n="thProtocol">Protocol</th>
-                <th data-i18n="thHostPort">Host & Port</th>
-                <th style="width: 180px;" data-i18n="thCountry">Country / Location</th>
-                <th style="width: 110px;" data-i18n="thAuth">Auth</th>
-                <th style="width: 130px; text-align: end;" data-i18n="thActions">Actions</th>
+                <th style="width: 135px;" data-i18n="thStatus">Status / Ping</th>
+                <th style="width: 85px;" data-i18n="thProtocol">Protocol</th>
+                <th data-i18n="thHostPort">Host &amp; Port</th>
+                <th style="width: 210px;" data-i18n="thCountry">Country / ISP</th>
+                <th style="width: 105px;" data-i18n="thAuth">Auth</th>
+                <th style="width: 165px; text-align: end;" data-i18n="thActions">Actions</th>
               </tr>
             </thead>
             <tbody id="proxyTableBody">
@@ -591,9 +1184,9 @@
         </div>
 
         <div id="proxyEmptyState" class="proxy-empty-state" hidden>
-          <div class="empty-icon">🌐</div>
+          <div class="empty-icon" aria-hidden="true">🌐</div>
           <h3 data-i18n="proxyEmptyTitle">No Proxies Added Yet</h3>
-          <p data-i18n="proxyEmptyDesc">Click "Add Proxies" to paste your proxy list in bulk. You can test latency, detect countries, and link them to browser profiles.</p>
+          <p data-i18n="proxyEmptyDesc">Click "Add Proxies" to paste your proxy list in bulk. You can test latency, detect countries &amp; ISPs, and bulk-assign them to browser profiles.</p>
           <button type="button" id="btnEmptyAddProxies" class="btn btn-primary btn-sm" data-i18n="btnAddProxies">＋ Add Proxies</button>
         </div>
       </div>
@@ -601,6 +1194,7 @@
 
     <div class="modal-actions proxy-modal-footer">
       <button type="button" id="btnClearAllProxies" class="btn btn-danger btn-sm" style="margin-inline-end: auto;" data-i18n="btnClearAll">🗑 Clear All</button>
+      <span id="proxyBulkAssignHint" class="hint" style="margin-inline-end: 8px;"></span>
       <button type="button" id="btnCloseProxyManager" class="btn btn-ghost" data-i18n="close">Close</button>
     </div>
   </div>

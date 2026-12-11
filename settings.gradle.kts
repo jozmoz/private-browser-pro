@@ -19,5 +19,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Private Browser Pro"
+rootProject.name = "jozmoz"
 include(":app")

@@ -1,6 +1,6 @@
 {
   "name": "private-browser-pro",
-  "version": "2.3.3",
+  "version": "3.0.1",
   "description": "Professional Anti-Detect Browser Manager with isolated fingerprint spoofing, zero-data ephemeral sessions, and proxy tunneling.",
   "main": "main.js",
   "scripts": {
@@ -26,6 +26,11 @@
     "directories": {
       "output": "dist"
     },
+    "extraResources": [
+      { "from": "jozmoz.ico", "to": "jozmoz.ico" },
+      { "from": "assets/icon.ico", "to": "assets/icon.ico" },
+      { "from": "data/profiles.seed.json", "to": "data/profiles.seed.json" }
+    ],
     "win": {
       "icon": "build/icon.ico",
       "target": [
@@ -45,6 +50,7 @@
       "renderer.js",
       "index.html",
       "styles.css",
+      "jozmoz.ico",
       "assets/**/*",
       "build/**/*",
       "data/profiles.seed.json",
@@ -55,7 +61,14 @@
       "!data/chromium/**",
       "!data/.sessions/**",
       "!data/profiles_storage/**",
-      "!data/.stealth-cache/**"
+      "!data/.stealth-cache/**",
+      "!data/profiles.json",
+      "!data/proxies.json",
+      "!data/vault.json",
+      "!data/audit.json",
+      "!data/api-config.json",
+      "!data/*.bak",
+      "!data/*.tmp"
     ]
   },
   "devDependencies": {

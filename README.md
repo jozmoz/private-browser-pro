@@ -1,11 +1,11 @@
-# 🛡️ Private Browser Pro
+# 🛡️ jozmoz — Private Browser Pro
 
-> **Advanced Anti-Detect Browser Manager & Zero-Data Chromium Isolation Engine**
+> **Advanced Anti-Detect Browser Manager & Zero-Data Isolation Engine**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Chromium: 151](https://img.shields.io/badge/Chromium-v151-green.svg)](https://www.chromium.org/)
+[![Version: 3.0.1](https://img.shields.io/badge/Version-v3.0.1-green.svg)](https://github.com/jozmoz/private-browser-pro/releases/tag/v3.0.1)
 [![Electron](https://img.shields.io/badge/Electron-v33-blueviolet.svg)](https://www.electronjs.org/)
-[![Platform](https://img.shields.io/badge/Platform-Windows%20x64-informational.svg)]()
+[![Platform](https://img.shields.io/badge/Platform-Windows%20x64%20%2B%20Android-informational.svg)]()
 [![Status](https://img.shields.io/badge/Status-Production%20Ready-success.svg)]()
 [![Telegram: @jozm0z](https://img.shields.io/badge/Telegram-@jozm0z-2CA5E0?logo=telegram&logoColor=white)](https://t.me/jozm0z)
 
@@ -15,27 +15,28 @@
 
 ---
 
-## 📥 Download v2.3.1 (Windows 64-bit) — 🛡️ Privacy Hardening + Security Audit
+## 📥 Download v3.0.1 (Windows 64-bit) — 🛡️ jozmoz Pro Security Hardening & Turnstile Fix
 
 | Package | Type | Direct Download Link |
 | :--- | :--- | :--- |
-| 💿 **Windows Installer (Setup)** | NSIS Setup | [**Download Setup (v2.3.1)**](https://github.com/jozmoz/private-browser-pro/releases/download/v2.3.1/Private.Browser.Pro.Setup.2.3.1.exe) |
-| 🚀 **Standalone Portable** | Portable .exe | [**Download Portable (v2.3.1)**](https://github.com/jozmoz/private-browser-pro/releases/download/v2.3.1/Private.Browser.Pro.2.3.1.portable.exe) |
-| 📦 **GitHub Releases** | All Assets & Notes | [**View Release v2.3.1**](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.1) |
+| 💿 **Windows Installer (Setup)** | NSIS Setup | [**Download Setup (v3.0.1)**](https://github.com/jozmoz/private-browser-pro/releases/download/v3.0.1/Private.Browser.Pro.Setup.3.0.1.exe) |
+| 🚀 **Standalone Portable** | Portable .exe | [**Download Portable (v3.0.1)**](https://github.com/jozmoz/private-browser-pro/releases/download/v3.0.1/Private.Browser.Pro.3.0.1.portable.exe) |
+| 📦 **GitHub Releases** | All Assets & Notes | [**View Release v3.0.1**](https://github.com/jozmoz/private-browser-pro/releases/tag/v3.0.1) |
 
-> Looking for previous builds? [v2.3.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.0), [v2.2.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.2.0), [v2.1.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.1.0), [v2.0.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.0.0) and [v1.0.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v1.0.0) are also available.
+> Looking for previous builds? [v2.3.3](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.3), [v2.3.2](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.2), [v2.3.1](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.1), [v2.3.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.0), [v2.2.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.2.0), [v2.1.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.1.0), [v2.0.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.0.0) and [v1.0.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v1.0.0) are also available.
 
-### 🔐 Privacy by design (v2.3.1)
+### ✨ What's New in v3.0.1
+- **Vault Master Password (`scrypt`) & Encrypted Bundles:** Protect all profiles and secrets with a Vault Master Password (`crypto.scrypt` + `crypto.timingSafeEqual`) and export/import portable `.jozmoz` bundles encrypted with `PBKDF2` + `AES-256-GCM`.
+- **Cloudflare Turnstile & Captcha Compatibility:** Native challenge frame pass-through and synchronized client hints for reliable Turnstile, hCaptcha, and reCAPTCHA verification.
+- **Proxy Manager Pro:** Custom proxy naming, multi-format bulk import & validation, latency/ISP checks, and credential-free local loopback tunnel bridge with SSRF protection.
+- **Groups, Tags, Pinned Profiles & Bulk Actions:** Organize profiles into groups, pin favorites, import/export cookies (JSON & Netscape), and run safe cache clean or full per-profile data clear.
+- **Optional Localhost Automation API:** Disabled by default; binds strictly to `127.0.0.1:39145` under `/api/v1/profiles` with Bearer token authentication.
+- **Android Companion Hardening:** Keystore `AES-256-GCM` proxy credential protection, strict URL sanitization, and matching `jozmoz` stealth presets.
+
+### 🔐 Privacy by design
 - **No live data is ever packaged:** the installer/portable build ships only a neutral seed template (`data/profiles.seed.json`); your real profiles and proxy credentials are never embedded in the executable.
-- **Runtime data isolation:** profiles, sessions and credentials are stored only in `%APPDATA%\Private Browser Pro` (installed) or `<portable dir>\data` (portable).
-- **Repository protection:** `data/profiles.json` and `data/proxies.json` are untracked and gitignored, so they can never be committed or pushed by accident.
-
-### 🔒 Security highlights (v2.3.0, included)
-- **Authenticated local proxy bridge** (per-launch random token, web-port-only CONNECT, no live-tunnel leaks).
-- **Atomic, corruption-proof profile storage** with automatic recovery from the latest intact backup.
-- **PID-reuse guard**, blocked concurrent launches of the same profile, exact-match session cleanup.
-- **Fail-closed secret encryption** and response-size / rate limits against resource exhaustion.
-- **UI fixes:** no double-confirm destructive actions, no silent GPU swap on edit, no unrequested engine download.
+- **Runtime data isolation:** profiles, vault state, audit logs, and sessions are stored locally and excluded from packaging.
+- **Repository protection:** `data/profiles.json`, `data/proxies.json`, `data/vault.json`, `data/audit.json`, `data/api-config.json`, backups, and `*.jozmoz` bundles are gitignored so they can never be committed by accident.
 
 ---
 
@@ -58,9 +59,9 @@
 - **Remote DNS Resolution:** Forces DNS queries to resolve through the proxy server, preventing DNS leaks.
 - **WebRTC Protection:** Disables non-proxied UDP to ensure real IP addresses are never leaked via WebRTC.
 
-### 4. ⚡ Clean End-User Chromium Engine
-- **Normal User Build:** Powered by clean, portable **Ungoogled Chromium** (version 151).
-- **No Test Banners:** Free from "Chrome for Testing" watermarks, `--disable-blink-features` warnings, or missing Google API key banners.
+### 4. ⚡ Clean End-User jozmoz Engine
+- **Normal User Build:** Powered by a clean, end-user desktop browser engine under `jozmoz` branding.
+- **No Test Banners:** Free from automation watermarks, `kBadFlags` command-line warnings, or telemetry prompts.
 - **Modern Start Page:** Custom dark-mode dashboard with quick shortcuts (Google, YouTube, GitHub, Telegram, ChatGPT) and real-time hardware specs.
 
 ### 5. 🌍 Bilingual Interface (English & Persian)
@@ -79,7 +80,7 @@
 
 1. **Clone the repository:**
    ```bash
-   git clone https://github.com/your-username/private-browser-pro.git
+   git clone https://github.com/jozmoz/private-browser-pro.git
    cd private-browser-pro
    ```
 
