@@ -3,8 +3,8 @@
 > **مدیریت پیشرفته پروفایل‌های ضدتشخیص (Anti-Detect) با ایزولاسیون بدون ردپا (Zero-Data)**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Version: 3.0.1](https://img.shields.io/badge/Version-v3.0.1-green.svg)](https://github.com/jozmoz/private-browser-pro/releases/tag/v3.0.1)
-[![Electron](https://img.shields.io/badge/Electron-v33-blueviolet.svg)](https://www.electronjs.org/)
+[![نسخه کد ۳.۰.۲](https://img.shields.io/badge/Source-v3.0.2-green.svg)](package.json)
+[![Electron](https://img.shields.io/badge/Electron-v45-blueviolet.svg)](https://www.electronjs.org/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20x64%20%2B%20Android-informational.svg)]()
 [![Status](https://img.shields.io/badge/Status-Production%20Ready-success.svg)]()
 [![Telegram: @jozm0z](https://img.shields.io/badge/Telegram-@jozm0z-2CA5E0?logo=telegram&logoColor=white)](https://t.me/jozm0z)
@@ -73,7 +73,7 @@
 ## 🚀 راهنمای راه‌اندازی و اجرا
 
 ### پیش‌نیازها
-- نصب بودن [Node.js](https://nodejs.org/) (نسخه ۱۸ یا بالاتر پیشنهاد می‌شود)
+- نصب بودن [Node.js](https://nodejs.org/) نسخه ۲۲.۱۲.۰ یا بالاتر
 - ویندوز ۱۰ یا ۱۱ (نسخه ۶۴ بیتی)
 
 ### مراحل نصب

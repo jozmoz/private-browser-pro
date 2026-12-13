@@ -48,7 +48,7 @@ contextBridge.exposeInMainWorld('api', {
   clearAuditLogs: () => ipcRenderer.invoke('audit:clear'),
 
   // Optional Local Automation API
-  getApiStatus: () => ipcRenderer.invoke('api:status'),
+  getApiStatus: (includeToken = false) => ipcRenderer.invoke('api:status', includeToken === true),
   configureApi: (config) => ipcRenderer.invoke('api:configure', config),
   rotateApiToken: () => ipcRenderer.invoke('api:rotateToken'),
 

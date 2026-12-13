@@ -1,6 +1,6 @@
 {
   "name": "private-browser-pro",
-  "version": "3.0.1",
+  "version": "3.0.2",
   "description": "Professional Anti-Detect Browser Manager with isolated fingerprint spoofing, zero-data ephemeral sessions, and proxy tunneling.",
   "main": "main.js",
   "scripts": {
@@ -72,10 +72,11 @@
     ]
   },
   "devDependencies": {
-    "electron": "^33.0.0",
-    "electron-builder": "^26.15.3"
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
   },
-  "allowScripts": {
-    "electron@33.4.11": true
+  "overrides": {
+    "tar@7": "^8.0.2",
+    "minimatch@9 || 10": "^11.0.8"
   }
 }

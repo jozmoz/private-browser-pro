@@ -1368,8 +1368,8 @@ const ENC_PREFIX = 'enc:v1:';
 const ENC_V2_PREFIX = 'enc:v2:';
 
 let _derivedFallbackKey = null;
-let _fallbackKeyWarningLogged = false;
-function getFallbackEncryptionKey() {
+// Read-only compatibility for credentials written by older releases.
+function getLegacyEncryptionKey() {
   if (_derivedFallbackKey) return _derivedFallbackKey;
   try {
     const seed = (os.hostname() || 'localhost') + '|' + ((os.userInfo && os.userInfo().username) || 'user') + '|PBProFallbackMachineSalt2026';
@@ -1381,34 +1381,25 @@ function getFallbackEncryptionKey() {
   }
 }
 
+function secureStorageReady() {
+  try {
+    return Boolean(app?.isReady() && safeStorage?.isEncryptionAvailable() &&
+      (process.platform !== 'linux' || safeStorage.getSelectedStorageBackend?.() !== 'basic_text'));
+  } catch {
+    return false;
+  }
+}
+
 function encryptSecret(plain) {
   if (!plain) return '';
+  if (!secureStorageReady()) throw new Error('SECURE_STORAGE_UNAVAILABLE');
   try {
-    if (app && app.isReady() && safeStorage && safeStorage.isEncryptionAvailable()) {
-      return ENC_PREFIX + safeStorage.encryptString(plain).toString('base64');
-    }
-  } catch { }
-
-  // Defense-in-depth fallback only: the derived key is recomputable by any
-  // same-user process, so enc:v2: is obfuscation against offline casual
-  // readers, NOT a security boundary against local malware.
-  if (!_fallbackKeyWarningLogged) {
-    _fallbackKeyWarningLogged = true;
-    try { console.warn('[security] safeStorage unavailable; proxy secrets use enc:v2: fallback (same-user readable)'); } catch { }
+    const encrypted = safeStorage.encryptString(plain);
+    if (!encrypted.length) throw new Error();
+    return ENC_PREFIX + encrypted.toString('base64');
+  } catch {
+    throw new Error('SECURE_STORAGE_UNAVAILABLE');
   }
-  try {
-    const key = getFallbackEncryptionKey();
-    const iv = crypto.randomBytes(12);
-    const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
-    let enc = cipher.update(plain, 'utf8', 'base64');
-    enc += cipher.final('base64');
-    const tag = cipher.getAuthTag().toString('base64');
-    return `${ENC_V2_PREFIX}${iv.toString('base64')}:${tag}:${enc}`;
-  } catch { }
-
-  // Fail closed: never persist credentials as silent plaintext.
-  try { console.error('[security] encryptSecret failed; secret was NOT stored'); } catch { }
-  return '';
 }
 
 function decryptSecret(cipherOrPlain) {
@@ -1416,11 +1407,13 @@ function decryptSecret(cipherOrPlain) {
   if (typeof cipherOrPlain === 'string') {
     if (cipherOrPlain.startsWith(ENC_PREFIX)) {
       try {
-        if (app && app.isReady() && safeStorage && safeStorage.isEncryptionAvailable()) {
+        if (secureStorageReady()) {
           const buf = Buffer.from(cipherOrPlain.slice(ENC_PREFIX.length), 'base64');
-          return safeStorage.decryptString(buf);
+          const value = safeStorage.decryptString(buf);
+          if (value) return value;
         }
       } catch { }
+      throw new Error('SECURE_STORAGE_UNAVAILABLE');
     } else if (cipherOrPlain.startsWith(ENC_V2_PREFIX)) {
       try {
         const parts = cipherOrPlain.slice(ENC_V2_PREFIX.length).split(':');
@@ -1428,20 +1421,18 @@ function decryptSecret(cipherOrPlain) {
           const iv = Buffer.from(parts[0], 'base64');
           const tag = Buffer.from(parts[1], 'base64');
           const enc = parts[2];
-          const key = getFallbackEncryptionKey();
-          const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+          if (iv.length !== 12 || tag.length !== 16) throw new Error();
+          const key = getLegacyEncryptionKey();
+          const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv, { authTagLength: 16 });
           decipher.setAuthTag(tag);
           let dec = decipher.update(enc, 'base64', 'utf8');
           dec += decipher.final('utf8');
           return dec;
         }
       } catch { }
-      // Unrecoverable enc:v2 payload — treat as missing credential, never echo the blob
-      return '';
+      throw new Error('SECURE_STORAGE_UNAVAILABLE');
     }
   }
-  // undecryptable enc:v1 (safeStorage unavailable/broken) — return empty, not ciphertext
-  if (cipherOrPlain.startsWith(ENC_PREFIX)) return '';
   return cipherOrPlain;
 }
 
@@ -1456,14 +1447,29 @@ function writeJsonAtomic(file, data) {
       const existingRaw = fs.readFileSync(file, 'utf8');
       const parsed = JSON.parse(existingRaw);
       if (Array.isArray(parsed)) {
-        fs.writeFileSync(file + '.bak', existingRaw, 'utf8');
+        let backup = existingRaw;
+        // Never create a new plaintext or legacy-key backup during migration.
+        if (file === PROFILES_FILE || file === PROXIES_FILE) {
+          for (const entry of parsed) {
+            const proxy = file === PROFILES_FILE ? entry?.proxy : entry;
+            if (typeof proxy?.password === 'string' && proxy.password && !proxy.password.startsWith(ENC_PREFIX)) {
+              proxy.password = encryptSecret(decryptSecret(proxy.password));
+              backup = null;
+            }
+          }
+        }
+        writeFileAtomic(file + '.bak', backup ?? JSON.stringify(parsed, null, 2));
       }
     }
   } catch { }
 
-  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
+  writeFileAtomic(file, JSON.stringify(data, null, 2));
+}
+
+function writeFileAtomic(file, contents) {
+  const tmp = `${file}.${process.pid}.${crypto.randomBytes(12).toString('hex')}.tmp`;
   try {
+    fs.writeFileSync(tmp, contents, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
     fs.renameSync(tmp, file);
   } catch (err) {
     try { fs.rmSync(tmp, { force: true }); } catch { }
@@ -1511,9 +1517,9 @@ function loadProfiles() {
   ensureSeedProfiles();
   try {
     const parsed = JSON.parse(fs.readFileSync(PROFILES_FILE, 'utf8'));
-    if (!Array.isArray(parsed)) return [];
+    if (!Array.isArray(parsed)) throw new SyntaxError('Expected an array in profiles.json');
     profilesCorrupt = false;
-    const canSaveSecrets = !app || (typeof app.isReady === 'function' && app.isReady());
+    const canSaveSecrets = secureStorageReady();
     const engineInfo = getActiveEngineVersion();
     let updated = false;
     const cleanedProfiles = [];
@@ -1551,22 +1557,18 @@ function loadProfiles() {
       }
 
       if (p.proxy && typeof p.proxy === 'object' && typeof p.proxy.password === 'string' && p.proxy.password) {
-        if (p.proxy.password.startsWith(ENC_PREFIX) && !canSaveSecrets) {
-          p.proxy.password = '';
-        } else {
-          const decrypted = decryptSecret(p.proxy.password);
-          if (decrypted !== p.proxy.password) {
-            p.proxy.password = decrypted;
-          } else if (!p.proxy.password.startsWith(ENC_PREFIX) && !p.proxy.password.startsWith(ENC_V2_PREFIX)) {
-            updated = true;
-          }
-        }
+        if (!p.proxy.password.startsWith(ENC_PREFIX)) updated = true;
+        p.proxy.password = decryptSecret(p.proxy.password);
       }
       cleanedProfiles.push(p);
     }
     if (updated && canSaveSecrets && !profilesCorrupt) saveProfiles(cleanedProfiles);
     return cleanedProfiles;
   } catch (err) {
+    if (err.message === 'SECURE_STORAGE_UNAVAILABLE') {
+      profilesCorrupt = true;
+      throw err;
+    }
     if (err && err.code !== 'ENOENT') {
       if (err instanceof SyntaxError) {
         profilesCorrupt = true;
@@ -1612,9 +1614,9 @@ function loadProxies() {
   try {
     if (!fs.existsSync(PROXIES_FILE)) return [];
     const parsed = JSON.parse(fs.readFileSync(PROXIES_FILE, 'utf8'));
-    if (!Array.isArray(parsed)) return [];
+    if (!Array.isArray(parsed)) throw new SyntaxError('Expected an array in proxies.json');
     proxiesCorrupt = false;
-    const canSaveSecrets = !app || (typeof app.isReady === 'function' && app.isReady());
+    const canSaveSecrets = secureStorageReady();
     let updated = false;
     for (const prx of parsed) {
       if (!prx || typeof prx !== 'object' || Array.isArray(prx)) continue;
@@ -1623,21 +1625,17 @@ function loadProxies() {
         updated = true;
       }
       if (typeof prx.password === 'string' && prx.password) {
-        if (prx.password.startsWith(ENC_PREFIX) && !canSaveSecrets) {
-          prx.password = '';
-        } else {
-          const decrypted = decryptSecret(prx.password);
-          if (decrypted !== prx.password) {
-            prx.password = decrypted;
-          } else if (!prx.password.startsWith(ENC_PREFIX) && !prx.password.startsWith(ENC_V2_PREFIX)) {
-            updated = true;
-          }
-        }
+        if (!prx.password.startsWith(ENC_PREFIX)) updated = true;
+        prx.password = decryptSecret(prx.password);
       }
     }
     if (updated && canSaveSecrets && !proxiesCorrupt) saveProxies(parsed);
     return parsed;
   } catch (err) {
+    if (err.message === 'SECURE_STORAGE_UNAVAILABLE') {
+      proxiesCorrupt = true;
+      throw err;
+    }
     if (err && err.code !== 'ENOENT') {
       if (err instanceof SyntaxError) {
         proxiesCorrupt = true;
@@ -1934,7 +1932,7 @@ function runningSnapshot() {
 }
 
 function broadcastRunning() {
-  if (mainWindow && !mainWindow.isDestroyed()) {
+  if (mainWindow && !mainWindow.isDestroyed() && !isVaultLocked()) {
     try {
       mainWindow.webContents.send('browser:status', runningSnapshot());
     } catch { }
@@ -1945,23 +1943,29 @@ function isValidProfileId(id) {
   return typeof id === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(id);
 }
 
-function isTrustedSender(e) {
-  if (!e || !e.sender) return false;
-  if (!mainWindow || mainWindow.isDestroyed()) return false;
-  if (e.sender !== mainWindow.webContents || e.senderFrame !== mainWindow.webContents.mainFrame) return false;
-  // Defense in depth: only the app's own index.html page may use privileged IPC
+function isWorkspaceUrl(raw) {
   try {
-    const frameUrl = e.senderFrame && e.senderFrame.url;
-    if (!frameUrl) return false;
-    const parsed = new URL(frameUrl);
-    if (parsed.protocol !== 'file:') return false;
-    const expected = path.resolve(__dirname, 'index.html').replace(/\\/g, '/').toLowerCase();
-    const actual = decodeURIComponent(parsed.pathname || '').replace(/^\/([a-zA-Z]:\/)/, '$1').toLowerCase();
-    if (actual !== expected) return false;
+    const parsed = new URL(raw);
+    if (parsed.protocol !== 'file:' || parsed.host || parsed.search) return false;
+    const actual = require('node:url').fileURLToPath(parsed);
+    const expected = path.resolve(__dirname, 'index.html');
+    return process.platform === 'win32'
+      ? actual.toLowerCase() === expected.toLowerCase()
+      : actual === expected;
   } catch {
     return false;
   }
-  return true;
+}
+
+function isTrustedSender(e) {
+  if (!e || !e.sender) return false;
+  if (!mainWindow || mainWindow.isDestroyed()) return false;
+  try {
+    return e.sender === mainWindow.webContents && e.senderFrame === e.sender.mainFrame &&
+      isWorkspaceUrl(e.senderFrame.url);
+  } catch {
+    return false;
+  }
 }
 
 function isSafeExternalUrl(rawUrl) {
@@ -1970,11 +1974,7 @@ function isSafeExternalUrl(rawUrl) {
   try {
     const u = new URL(rawUrl);
     if (u.protocol !== 'https:' && u.protocol !== 'http:') return false;
-    const host = u.hostname.toLowerCase();
-    if (host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '0.0.0.0' || host.endsWith('.local')) {
-      return false;
-    }
-    return true;
+    return !u.username && !u.password && !isBlockedDestinationHost(u.hostname);
   } catch {
     return false;
   }
@@ -2759,206 +2759,27 @@ async function launchProfile(profile) {
     const osPlatform = isMac ? 'macOS' : (isLinux ? 'Linux' : 'Windows');
     const osLabel = isMac ? 'macOS Sonoma (14.5)' : (isLinux ? 'Linux (Ubuntu 24.04)' : (isWin10 ? 'Windows 10 (Build 19045)' : 'Windows 11 (Build 22631)'));
 
-    const gridSpecs = `
-      <div class="spec-item">
-        <div class="spec-label">Operating System & Platform</div>
-        <div class="spec-val">${escapeHtml(osLabel)} (${escapeHtml(fp.platform || (isMac ? 'MacIntel' : (isLinux ? 'Linux x86_64' : 'Win32')))})</div>
-      </div>
-      <div class="spec-item">
-        <div class="spec-label">CPU Cores & Device Memory</div>
-        <div class="spec-val">${escapeHtml(String(fp.hardwareConcurrency || 8))} Cores / ${escapeHtml(String(fp.deviceMemory || 8))} GB RAM</div>
-      </div>
-      <div class="spec-item">
-        <div class="spec-label">WebGL Graphics Card</div>
-        <div class="spec-val">${escapeHtml(fp.webglGpuName || 'NVIDIA GeForce RTX 4070')}</div>
-      </div>
-      <div class="spec-item">
-        <div class="spec-label">Timezone & Live Emulated Clock</div>
-        <div class="spec-val" id="specClock">${escapeHtml(resolvedTz)}</div>
-      </div>
-    `;
-
-    const newtabHtml = `<!DOCTYPE html>
-<html lang="en" dir="ltr">
-<head>
-  <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; script-src 'self'; font-src 'self'; form-action 'self' https:;">
-  <title>${escapeHtml(profile.name || 'Private Browser')} - Start Page</title>
-  <link rel="icon" type="image/x-icon" href="icon.ico">
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      background: radial-gradient(circle at 50% 15%, #1e293b 0%, #0b0f19 100%);
-      color: #f1f5f9;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: flex-start;
-      min-height: 100vh;
-      padding: 36px 20px;
-    }
-    .container {
-      max-width: 760px;
-      width: 100%;
-      background: rgba(30, 41, 59, 0.75);
-      backdrop-filter: blur(14px);
-      border: 1px solid rgba(255, 255, 255, 0.09);
-      border-radius: 18px;
-      padding: 32px;
-      box-shadow: 0 24px 48px rgba(0,0,0,0.55);
-      text-align: center;
-    }
-    .badge-row {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 10px;
-      margin-bottom: 16px;
-      flex-wrap: wrap;
-    }
-    .badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      background: rgba(56, 189, 248, 0.15);
-      color: #38bdf8;
-      border: 1px solid rgba(56, 189, 248, 0.3);
-      padding: 5px 12px;
-      border-radius: 9999px;
-      font-size: 12px;
-      font-weight: 700;
-    }
-    .badge-mode {
-      background: ${isPersistent ? 'rgba(74, 222, 128, 0.15)' : 'rgba(245, 158, 11, 0.15)'};
-      color: ${isPersistent ? '#4ade80' : '#fbbf24'};
-      border-color: ${isPersistent ? 'rgba(74, 222, 128, 0.3)' : 'rgba(245, 158, 11, 0.3)'};
-    }
-    h1 { font-size: 24px; font-weight: 700; color: #fff; margin-bottom: 6px; }
-    p.subtitle { color: #94a3b8; font-size: 13px; margin-bottom: 22px; }
-    .search-box { display: flex; gap: 8px; margin-bottom: 26px; }
-    .search-box input {
-      flex: 1; padding: 13px 18px; background: #0f172a; border: 1px solid #334155;
-      border-radius: 12px; color: #fff; font-size: 15px; outline: none; direction: ltr;
-      transition: border-color 0.2s;
-    }
-    .search-box input:focus { border-color: #38bdf8; box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.2); }
-    .search-box button {
-      padding: 13px 22px; background: #0284c7; color: #fff; border: none;
-      border-radius: 12px; font-weight: 600; cursor: pointer; transition: background 0.2s;
-    }
-    .search-box button:hover { background: #0369a1; }
-    .section-title {
-      font-size: 13px; font-weight: 700; color: #94a3b8; text-align: left;
-      margin: 20px 0 10px; display: flex; align-items: center; gap: 6px;
-    }
-    .shortcuts-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
-      gap: 10px;
-      margin-bottom: 22px;
-    }
-    .shortcut-card {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      padding: 12px 8px;
-      background: rgba(15, 23, 42, 0.55);
-      border: 1px solid rgba(255, 255, 255, 0.06);
-      border-radius: 12px;
-      text-decoration: none;
-      color: #e2e8f0;
-      font-size: 12px;
-      font-weight: 600;
-      transition: all 0.2s;
-    }
-    .shortcut-card:hover {
-      background: rgba(56, 189, 248, 0.12);
-      border-color: rgba(56, 189, 248, 0.35);
-      transform: translateY(-2px);
-    }
-    .shortcut-icon { font-size: 20px; margin-bottom: 6px; }
-    .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; text-align: left; }
-    .spec-item {
-      background: rgba(15, 23, 42, 0.55); padding: 10px 14px; border-radius: 10px;
-      border: 1px solid rgba(255, 255, 255, 0.05);
-    }
-    .spec-label { font-size: 11px; color: #64748b; margin-bottom: 3px; }
-    .spec-val { font-size: 12px; color: #38bdf8; font-weight: 600; word-break: break-all; }
-  </style>
-  <script src="stealth.js"></script>
-</head>
-<body data-tz="${escapeHtml(resolvedTz)}">
-  <div class="container">
-    <div style="display:flex;align-items:center;justify-content:center;gap:12px;margin-bottom:14px;">
-      <img src="icon.ico" alt="Logo" style="width:42px;height:42px;border-radius:10px;object-fit:contain;">
-      <h1 style="margin:0;">${escapeHtml(profile.name || 'Private Browser')}</h1>
-    </div>
-    <div class="badge-row">
-      <span class="badge">🛡️ Privacy Shield Protection</span>
-      <span class="badge badge-mode">${isPersistent ? '💾 Persistent Storage' : '⚡ Incognito (Ephemeral)'}</span>
-    </div>
-    <p class="subtitle">Isolated fingerprint, network tunnel, and anti-detect spoofing active.</p>
-    <form id="searchForm" class="search-box">
-      <input id="searchInp" type="text" placeholder="Search the web or enter URL..." autofocus>
-      <button type="submit">Go</button>
-    </form>
-
-    <div class="section-title">🚀 Quick Shortcuts:</div>
-    <div class="shortcuts-grid">
-      <a class="shortcut-card" href="https://www.google.com" rel="noreferrer noopener"><span class="shortcut-icon">🔍</span>Google</a>
-      <a class="shortcut-card" href="https://accounts.google.com" rel="noreferrer noopener"><span class="shortcut-icon">🔐</span>Google Sign-In</a>
-      <a class="shortcut-card" href="https://mail.google.com" rel="noreferrer noopener"><span class="shortcut-icon">✉️</span>Gmail</a>
-      <a class="shortcut-card" href="https://youtube.com" rel="noreferrer noopener"><span class="shortcut-icon">🎥</span>YouTube</a>
-      <a class="shortcut-card" href="https://web.telegram.org" rel="noreferrer noopener"><span class="shortcut-icon">✈️</span>Telegram Web</a>
-      <a class="shortcut-card" href="https://chatgpt.com" rel="noreferrer noopener"><span class="shortcut-icon">🤖</span>ChatGPT</a>
-      <a class="shortcut-card" href="https://github.com" rel="noreferrer noopener"><span class="shortcut-icon">🐙</span>GitHub</a>
-    </div>
-
-    <div class="section-title">💻 Emulated Hardware & Fingerprint Specs:</div>
-    <div class="grid">
-      ${gridSpecs}
-    </div>
-  </div>
-  <script src="newtab.js"></script>
-</body>
-</html>`;
-
-    const newtabJs = `document.addEventListener('DOMContentLoaded', function () {
-  var form = document.getElementById('searchForm');
-  var inp = document.getElementById('searchInp');
-  if (form && inp) {
-    form.addEventListener('submit', function (e) {
-      e.preventDefault();
-      var q = inp.value.trim();
-      if (!q) return;
-      if (/^https?:\\/\\//i.test(q)) {
-        location.href = q;
-      } else if (/^[a-zA-Z0-9-]+\\.[a-zA-Z]{2,}(?:\\/|$)/.test(q)) {
-        location.href = 'https://' + q;
-      } else {
-        location.href = 'https://www.google.com/search?q=' + encodeURIComponent(q);
-      }
-    });
-  }
-  var clockEl = document.getElementById('specClock');
-  var tz = document.body ? (document.body.getAttribute('data-tz') || '') : '';
-  function updateLiveClock() {
-    try {
-      if (clockEl) {
-        var d = new Date();
-        clockEl.textContent = d.toLocaleTimeString('en-US') + (tz ? (' • ' + tz) : '');
-      }
-    } catch (_) {}
-  }
-  updateLiveClock();
-  setInterval(updateLiveClock, 1000);
-});
-`;
-
+    // Keep per-profile data in escaped text and attributes, never in executable code.
+    const persian = langList[0].startsWith('fa');
+    const values = {
+      name: profile.name || 'jozmoz',
+      lang: persian ? 'fa' : 'en',
+      dir: persian ? 'rtl' : 'ltr',
+      zone: resolvedTz,
+      mode: isPersistent ? 'persistent' : 'ephemeral',
+      os: osLabel,
+      platform: fp.platform || (isMac ? 'MacIntel' : (isLinux ? 'Linux x86_64' : 'Win32')),
+      cores: fp.hardwareConcurrency || 8,
+      memory: fp.deviceMemory || 8,
+      gpu: fp.webglGpuName || 'NVIDIA GeForce RTX 4070'
+    };
+    const assetDir = path.join(__dirname, 'assets');
+    const template = fs.readFileSync(path.join(assetDir, 'newtab.html'), 'utf8');
+    const newtabHtml = template.replace(/{{(\w+)}}/g, (_, key) => escapeHtml(values[key]));
     fs.writeFileSync(path.join(extDir, 'newtab.html'), newtabHtml, 'utf8');
-    fs.writeFileSync(path.join(extDir, 'newtab.js'), newtabJs, 'utf8');
+    for (const asset of ['newtab.js', 'theme.css', 'newtab.css', 'night.svg']) {
+      fs.copyFileSync(path.join(assetDir, asset), path.join(extDir, asset));
+    }
 
     const captchaSafe = fp.captchaSafe !== false;
     const captchaExcludeMatches = [
@@ -3007,6 +2828,8 @@ async function launchProfile(profile) {
     const isArm = isMac && (fp.webglVendor && fp.webglVendor.includes('Apple'));
     const architecture = isArm ? 'arm' : 'x86';
     manifestObj.permissions = ['declarativeNetRequest'];
+    // Switching tabs needs no additional access. Titles are opt-in per profile.
+    manifestObj.optional_permissions = ['tabs'];
     manifestObj.declarative_net_request = {
       rule_resources: [
         {
@@ -3793,20 +3616,14 @@ function isTrustedAppWebContents(wc) {
   try {
     if (!wc || !mainWindow || mainWindow.isDestroyed()) return false;
     if (wc !== mainWindow.webContents) return false;
-    const rawUrl = typeof wc.getURL === 'function' ? wc.getURL() : '';
-    if (!rawUrl) return false;
-    const parsed = new URL(rawUrl);
-    if (parsed.protocol !== 'file:') return false;
-    const expected = path.resolve(__dirname, 'index.html').replace(/\\/g, '/').toLowerCase();
-    const actual = decodeURIComponent(parsed.pathname || '').replace(/^\/([a-zA-Z]:\/)/, '$1').toLowerCase();
-    return actual === expected;
+    return isWorkspaceUrl(wc.getURL());
   } catch {
     return false;
   }
 }
 
 function isAllowedSessionPermission(permission, webContents) {
-  return permission === 'clipboard-sanitized-write' && isTrustedAppWebContents(webContents);
+  return permission === 'clipboard-sanitized-write' && isTrustedAppWebContents(webContents) && !isVaultLocked();
 }
 
 function createWindow() {
@@ -3852,27 +3669,14 @@ function createWindow() {
     });
   }
 
-  // Prevent navigation away from the local app interface — only the app's
-  // own index.html (and about:blank) are allowed, not arbitrary file:// pages.
+  // Apply the same local document boundary to navigation and IPC.
   win.webContents.on('will-navigate', (event, navigationUrl) => {
-    try {
-      if (navigationUrl === 'about:blank') return;
-      const parsed = new URL(navigationUrl);
-      if (parsed.protocol !== 'file:') {
-        event.preventDefault();
-        return;
-      }
-      const expected = path.resolve(__dirname, 'index.html').replace(/\\/g, '/').toLowerCase();
-      const actual = decodeURIComponent(parsed.pathname || '').replace(/^\/([a-zA-Z]:\/)/, '$1').toLowerCase();
-      if (actual !== expected) event.preventDefault();
-    } catch {
-      event.preventDefault();
-    }
+    if (!isWorkspaceUrl(navigationUrl)) event.preventDefault();
   });
 
   // Intercept new window requests - open safe external URLs with system browser, deny popups
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (isSafeExternalUrl(url)) {
+    if (!isVaultLocked() && isSafeExternalUrl(url)) {
       shell.openExternal(url);
     }
     return { action: 'deny' };
@@ -3883,7 +3687,7 @@ function createWindow() {
     event.preventDefault();
   });
 
-  win.loadFile('index.html');
+  win.loadFile(path.join(__dirname, 'index.html'));
   win.on('closed', () => { if (mainWindow === win) mainWindow = null; });
   return win;
 }
@@ -3931,7 +3735,7 @@ if (app && typeof app.requestSingleInstanceLock === 'function') {
       try {
         const apiCfg = loadApiConfig();
         if (apiCfg.enabled) {
-          startAutomationApiServer(apiCfg.port).catch(() => { });
+          apiConfigurationQueue = startAutomationApiServer(apiCfg.port).catch(() => { });
         }
       } catch { }
       app.on('activate', () => {
@@ -4028,17 +3832,30 @@ function syncVaultPathState() {
   }
 }
 
+const UNREADABLE_VAULT = Symbol('unreadable vault');
+
+function validVaultBytes(value, minBytes) {
+  if (typeof value !== 'string') return false;
+  const bytes = Buffer.from(value, 'base64');
+  return bytes.length >= minBytes && bytes.toString('base64') === value;
+}
+
 function readVaultRecord() {
-  syncVaultPathState();
   try {
-    if (!fs.existsSync(VAULT_FILE)) return null;
+    syncVaultPathState();
     const parsed = JSON.parse(fs.readFileSync(VAULT_FILE, 'utf8'));
-    if (!isPlainObject(parsed) || !parsed.salt || !parsed.hash) return null;
+    if (!isPlainObject(parsed) || !validVaultBytes(parsed.salt, 16) || !validVaultBytes(parsed.hash, 32)) {
+      throw new Error('Invalid vault record');
+    }
     vaultSessionState.failedAttempts = Math.max(0, parseInt(parsed.failedAttempts, 10) || 0);
     vaultSessionState.lockoutUntil = Math.max(0, Number(parsed.lockoutUntil) || 0);
     return parsed;
-  } catch {
-    return null;
+  } catch (err) {
+    if (err.code === 'ENOENT' && err.path === VAULT_FILE) return null;
+    // Only a missing file is unconfigured. Never update a damaged record or
+    // reuse a previously unlocked session after a read failure.
+    vaultSessionState.unlocked = false;
+    return UNREADABLE_VAULT;
   }
 }
 
@@ -4101,6 +3918,9 @@ function verifyScryptPassword(password, record) {
 
 function getVaultStatusCore() {
   const rec = readVaultRecord();
+  if (rec === UNREADABLE_VAULT) {
+    return { configured: true, locked: true, error: 'VAULT_UNREADABLE', failedAttempts: 0, lockoutUntil: 0 };
+  }
   const configured = !!rec;
   const lockoutUntil = rec ? Math.max(0, Number(rec.lockoutUntil) || 0) : 0;
   return {
@@ -4116,6 +3936,7 @@ function setVaultPasswordCore(password, currentPassword) {
     return { ok: false, error: 'PASSWORD_TOO_SHORT' };
   }
   const existing = readVaultRecord();
+  if (existing === UNREADABLE_VAULT) return { ok: false, error: 'VAULT_UNREADABLE' };
   if (existing) {
     const lockUntil = Number(existing.lockoutUntil) || 0;
     if (lockUntil > Date.now()) {
@@ -4152,6 +3973,7 @@ function setVaultPasswordCore(password, currentPassword) {
 
 function unlockVaultCore(password) {
   const rec = readVaultRecord();
+  if (rec === UNREADABLE_VAULT) return { ok: false, locked: true, error: 'VAULT_UNREADABLE' };
   if (!rec) {
     vaultSessionState.unlocked = true;
     return { ok: true, locked: false };
@@ -4185,6 +4007,7 @@ function lockVaultCore() {
 
 function disableVaultCore(currentPassword) {
   const rec = readVaultRecord();
+  if (rec === UNREADABLE_VAULT) return { ok: false, error: 'VAULT_UNREADABLE' };
   if (!rec) return { ok: true };
   const lockUntil = Number(rec.lockoutUntil) || 0;
   if (lockUntil > Date.now()) {
@@ -4195,7 +4018,14 @@ function disableVaultCore(currentPassword) {
     appendAuditLog('vault.disable_denied', { level: 'security' });
     return { ok: false, error: 'INVALID_PASSWORD' };
   }
-  try { fs.rmSync(VAULT_FILE, { force: true }); } catch { }
+  try {
+    fs.rmSync(VAULT_FILE, { force: true });
+    if (fs.lstatSync(VAULT_FILE, { throwIfNoEntry: false })) {
+      return { ok: false, error: 'VAULT_DISABLE_FAILED' };
+    }
+  } catch {
+    return { ok: false, error: 'VAULT_DISABLE_FAILED' };
+  }
   vaultSessionState.unlocked = true;
   vaultSessionState.failedAttempts = 0;
   vaultSessionState.lastFailedAt = 0;
@@ -4303,9 +4133,14 @@ function importVaultBundleCore(password, bundleInput = {}) {
     const salt = Buffer.from(String(envelope.salt || ''), 'base64');
     const iv = Buffer.from(String(envelope.iv || ''), 'base64');
     const tag = Buffer.from(String(envelope.tag || ''), 'base64');
-    const iterations = Math.min(1000000, Math.max(10000, parseInt(envelope.iterations, 10) || BUNDLE_PBKDF2_ITERATIONS));
+    if (salt.length !== 16 || iv.length !== 12 || tag.length !== 16 ||
+        envelope.kdf !== 'pbkdf2-sha256' || !Number.isInteger(envelope.iterations) ||
+        envelope.iterations < 10000 || envelope.iterations > 1000000) {
+      return { ok: false, importedProfiles: 0, importedProxies: 0, error: 'INVALID_BUNDLE_FORMAT' };
+    }
+    const iterations = envelope.iterations;
     const key = crypto.pbkdf2Sync(password, salt, iterations, 32, 'sha256');
-    const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv, { authTagLength: 16 });
     decipher.setAuthTag(tag);
     let dec = decipher.update(String(envelope.ciphertext || ''), 'base64', 'utf8');
     dec += decipher.final('utf8');
@@ -4320,11 +4155,19 @@ function importVaultBundleCore(password, bundleInput = {}) {
   }
 
   const merge = inp.merge !== false;
-  const existingProfiles = merge ? loadProfiles() : [];
+  // Check both destinations before writing either, including in replace mode.
+  const hasProfiles = Array.isArray(decryptedJson.profiles);
+  const hasProxies = Array.isArray(decryptedJson.proxies);
+  const currentProfiles = hasProfiles ? loadProfiles() : [];
+  const currentProxies = hasProxies ? loadProxies() : [];
+  const corruptData = { ok: false, importedProfiles: 0, importedProxies: 0, error: 'DATA_FILE_CORRUPT' };
+  if ((hasProfiles && profilesCorrupt) || (hasProxies && proxiesCorrupt)) return corruptData;
+
+  const existingProfiles = merge ? currentProfiles : [];
   const existingIds = new Set(existingProfiles.map((x) => x.id));
   let importedProfiles = 0;
 
-  if (Array.isArray(decryptedJson.profiles)) {
+  if (hasProfiles) {
     for (const rawP of decryptedJson.profiles) {
       if (existingProfiles.length >= 200) break;
       if (!isPlainObject(rawP)) continue;
@@ -4355,14 +4198,13 @@ function importVaultBundleCore(password, bundleInput = {}) {
       });
       importedProfiles++;
     }
-    saveProfiles(existingProfiles);
   }
 
-  const existingProxies = merge ? loadProxies() : [];
+  const existingProxies = merge ? currentProxies : [];
   const proxyKeys = new Set(existingProxies.map((pr) => `${pr.type}:${pr.host}:${pr.port}:${pr.username || ''}`));
   let importedProxies = 0;
 
-  if (Array.isArray(decryptedJson.proxies)) {
+  if (hasProxies) {
     for (const rawPrx of decryptedJson.proxies) {
       if (existingProxies.length >= 1000) break;
       if (!isPlainObject(rawPrx)) continue;
@@ -4374,7 +4216,33 @@ function importVaultBundleCore(password, bundleInput = {}) {
       existingProxies.push(item);
       importedProxies++;
     }
-    saveProxies(existingProxies);
+  }
+
+  // Preserve the original on-disk bytes, including encrypted proxy secrets.
+  // A rollback must not replace the backup with the partially imported data.
+  let originalProfiles = null;
+  let profilesSaved = false;
+  try {
+    if (hasProfiles) {
+      if (hasProxies && fs.lstatSync(PROFILES_FILE, { throwIfNoEntry: false })) {
+        originalProfiles = fs.readFileSync(PROFILES_FILE);
+      }
+      if (!saveProfiles(existingProfiles)) return corruptData;
+      profilesSaved = true;
+    }
+    if (hasProxies && !saveProxies(existingProxies)) throw new Error('DATA_FILE_CORRUPT');
+  } catch (err) {
+    let error = err.message === 'DATA_FILE_CORRUPT' ? 'DATA_FILE_CORRUPT' : 'IMPORT_WRITE_FAILED';
+    if (profilesSaved) {
+      try {
+        if (originalProfiles === null) fs.unlinkSync(PROFILES_FILE);
+        else writeFileAtomic(PROFILES_FILE, originalProfiles);
+      } catch {
+        error = 'IMPORT_PARTIAL';
+      }
+    }
+    appendAuditLog('vault.bundle_import_failed', { level: 'security', details: error });
+    return { ok: false, error, importedProfiles: error === 'IMPORT_PARTIAL' ? importedProfiles : 0, importedProxies: 0 };
   }
 
   appendAuditLog('vault.bundle_imported', {
@@ -5034,51 +4902,57 @@ function assignProxiesBulkCore(profileIds, proxyRef, mode = 'single') {
 /* -------------------- Optional Local Automation API (Loopback Only) -------------------- */
 
 const DEFAULT_API_PORT = 39145;
+const MAX_API_BODY_BYTES = 64 * 1024;
 let automationApiServer = null;
 let automationApiPort = DEFAULT_API_PORT;
+let automationApiTokenHash = null;
+let apiConfigurationQueue = Promise.resolve();
 
 function loadApiConfig() {
-  ensureDataDir();
   const defaultCfg = { enabled: false, port: DEFAULT_API_PORT, token: '' };
   try {
+    ensureDataDir();
     if (!fs.existsSync(API_CONFIG_FILE)) return defaultCfg;
     const parsed = JSON.parse(fs.readFileSync(API_CONFIG_FILE, 'utf8'));
     if (!isPlainObject(parsed)) return defaultCfg;
     const port = parseInt(parsed.port, 10);
     const validPort = (Number.isInteger(port) && port >= 1024 && port <= 65535) ? port : DEFAULT_API_PORT;
-    let token = typeof parsed.token === 'string' ? decryptSecret(parsed.token) : '';
-    if (!token || token.length < 32) token = '';
-    return { enabled: parsed.enabled === true, port: validPort, token };
-  } catch {
+    const stored = typeof parsed.token === 'string' ? parsed.token : '';
+    const token = decryptSecret(stored);
+    if (stored && token.length < 32) throw new Error('SECURE_STORAGE_UNAVAILABLE');
+    const cfg = { enabled: parsed.enabled === true, port: validPort, token };
+    // Rewrap legacy API tokens without changing the bearer token used by clients.
+    if (stored && !stored.startsWith(ENC_PREFIX)) {
+      try { saveApiConfig(cfg); } catch { throw new Error('SECURE_STORAGE_UNAVAILABLE'); }
+    }
+    return cfg;
+  } catch (err) {
+    if (err.message === 'SECURE_STORAGE_UNAVAILABLE') throw err;
     return defaultCfg;
   }
 }
 
 function saveApiConfig(cfg) {
   ensureDataDir();
+  if (!cfg.token) cfg.token = crypto.randomBytes(32).toString('hex');
   const toSave = {
     enabled: Boolean(cfg.enabled),
     port: cfg.port || DEFAULT_API_PORT,
-    token: cfg.token ? encryptSecret(cfg.token) : ''
+    token: encryptSecret(cfg.token)
   };
+  if (!toSave.token) throw new Error('API_TOKEN_ENCRYPTION_FAILED');
   writeJsonAtomic(API_CONFIG_FILE, toSave);
 }
 
-function ensureApiToken(cfg) {
-  if (cfg.token && cfg.token.length >= 32) return cfg.token;
-  cfg.token = crypto.randomBytes(32).toString('hex');
-  saveApiConfig(cfg);
-  return cfg.token;
+function hashApiToken(token) {
+  return crypto.createHash('sha256').update(token, 'utf8').digest();
 }
 
-function verifyBearerToken(authHeader, expectedToken) {
-  if (typeof authHeader !== 'string' || !expectedToken) return false;
+function verifyBearerToken(authHeader) {
+  if (typeof authHeader !== 'string' || !automationApiTokenHash) return false;
   const m = authHeader.match(/^Bearer\s+(.+)$/i);
   if (!m) return false;
-  const provided = m[1].trim();
-  const h1 = crypto.createHash('sha256').update(provided, 'utf8').digest();
-  const h2 = crypto.createHash('sha256').update(expectedToken, 'utf8').digest();
-  return crypto.timingSafeEqual(h1, h2);
+  return crypto.timingSafeEqual(hashApiToken(m[1].trim()), automationApiTokenHash);
 }
 
 function redactProfileForApi(p) {
@@ -5101,6 +4975,7 @@ function isAllowedApiHostHeader(hostHeader, port) {
 }
 
 function stopAutomationApiServer() {
+  automationApiTokenHash = null;
   if (!automationApiServer) return Promise.resolve();
   const srv = automationApiServer;
   automationApiServer = null;
@@ -5113,13 +4988,14 @@ function stopAutomationApiServer() {
   });
 }
 
-function startAutomationApiServer(port = DEFAULT_API_PORT) {
-  return new Promise(async (resolve, reject) => {
-    await stopAutomationApiServer();
-    const cfg = loadApiConfig();
-    ensureApiToken(cfg);
-    const validPort = (Number.isInteger(port) && port >= 1024 && port <= 65535) ? port : DEFAULT_API_PORT;
+async function startAutomationApiServer(port = DEFAULT_API_PORT) {
+  await stopAutomationApiServer();
+  const cfg = loadApiConfig();
+  if (!cfg.token) saveApiConfig(cfg);
+  automationApiTokenHash = hashApiToken(cfg.token);
+  const validPort = (Number.isInteger(port) && port >= 1024 && port <= 65535) ? port : DEFAULT_API_PORT;
 
+  return new Promise((resolve, reject) => {
     const srv = http.createServer(async (req, res) => {
       if (!req.socket || !isLocalAddress(req.socket.remoteAddress)) {
         if (req.socket) req.socket.destroy();
@@ -5146,23 +5022,25 @@ function startAutomationApiServer(port = DEFAULT_API_PORT) {
 
       // Enforce strict request body cap (64 KB)
       const contentLen = parseInt(req.headers['content-length'] || '0', 10);
-      if (Number.isFinite(contentLen) && contentLen > 65536) {
+      if (contentLen > MAX_API_BODY_BYTES) {
+        res.shouldKeepAlive = false;
         return sendJson(413, { ok: false, error: 'PAYLOAD_TOO_LARGE' });
       }
-      let bodyBytes = 0;
-      let bodyOverflow = false;
-      req.on('data', (chunk) => {
-        bodyBytes += chunk.length;
-        if (bodyBytes > 65536 && !bodyOverflow) {
-          bodyOverflow = true;
-          sendJson(413, { ok: false, error: 'PAYLOAD_TOO_LARGE' });
-          try { req.destroy(); } catch { }
+      // Drain without buffering before authorizing or running any profile action.
+      try {
+        let bodyBytes = 0;
+        for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+          bodyBytes += chunk.length;
+          if (bodyBytes > MAX_API_BODY_BYTES) {
+            res.shouldKeepAlive = false;
+            return sendJson(413, { ok: false, error: 'PAYLOAD_TOO_LARGE' });
+          }
         }
-      });
-      if (bodyOverflow) return;
+      } catch {
+        return; // Client disconnected before completing the request.
+      }
 
-      const latestCfg = loadApiConfig();
-      if (!verifyBearerToken(req.headers.authorization, latestCfg.token)) {
+      if (!verifyBearerToken(req.headers.authorization)) {
         return sendJson(401, { ok: false, error: 'UNAUTHORIZED' });
       }
       if (isVaultLocked()) {
@@ -5176,43 +5054,48 @@ function startAutomationApiServer(port = DEFAULT_API_PORT) {
         return sendJson(400, { ok: false, error: 'BAD_REQUEST' });
       }
 
-      if (req.method === 'GET' && pathname === '/api/v1/profiles') {
-        const profiles = loadProfiles().map(redactProfileForApi);
-        return sendJson(200, { ok: true, profiles });
-      }
-      if (req.method === 'GET' && pathname === '/api/v1/status') {
-        return sendJson(200, {
-          ok: true,
-          running: runningSnapshot(),
-          engine: getActiveEngineVersion().name
-        });
-      }
-
-      const launchMatch = pathname.match(/^\/api\/v1\/profiles\/([a-zA-Z0-9_-]{1,128})\/launch$/);
-      if (req.method === 'POST' && launchMatch) {
-        const pid = launchMatch[1];
-        const profiles = loadProfiles();
-        const p = profiles.find((x) => x.id === pid);
-        if (!p) return sendJson(404, { ok: false, error: 'NOT_FOUND' });
-        const result = await launchProfile(p);
-        if (result && result.ok) {
-          p.lastLaunched = Date.now();
-          saveProfiles(profiles);
-          appendAuditLog('api.profile_launch', { targetId: pid, targetName: p.name });
-          return sendJson(200, { ok: true, profileId: pid });
+      try {
+        if (req.method === 'GET' && pathname === '/api/v1/profiles') {
+          const profiles = loadProfiles().map(redactProfileForApi);
+          return sendJson(200, { ok: true, profiles });
         }
-        return sendJson(409, { ok: false, error: (result && result.error) || 'LAUNCH_FAILED' });
-      }
+        if (req.method === 'GET' && pathname === '/api/v1/status') {
+          return sendJson(200, {
+            ok: true,
+            running: runningSnapshot(),
+            engine: getActiveEngineVersion().name
+          });
+        }
 
-      const stopMatch = pathname.match(/^\/api\/v1\/profiles\/([a-zA-Z0-9_-]{1,128})\/stop$/);
-      if (req.method === 'POST' && stopMatch) {
-        const pid = stopMatch[1];
-        const stopped = await stopProfileAsync(pid);
-        appendAuditLog('api.profile_stop', { targetId: pid, details: `Stopped ${stopped}` });
-        return sendJson(200, { ok: true, stopped });
-      }
+        const launchMatch = pathname.match(/^\/api\/v1\/profiles\/([a-zA-Z0-9_-]{1,128})\/launch$/);
+        if (req.method === 'POST' && launchMatch) {
+          const pid = launchMatch[1];
+          const profiles = loadProfiles();
+          const p = profiles.find((x) => x.id === pid);
+          if (!p) return sendJson(404, { ok: false, error: 'NOT_FOUND' });
+          const result = await launchProfile(p);
+          if (result && result.ok) {
+            p.lastLaunched = Date.now();
+            saveProfiles(profiles);
+            appendAuditLog('api.profile_launch', { targetId: pid, targetName: p.name });
+            return sendJson(200, { ok: true, profileId: pid });
+          }
+          return sendJson(409, { ok: false, error: (result && result.error) || 'LAUNCH_FAILED' });
+        }
 
-      return sendJson(404, { ok: false, error: 'NOT_FOUND' });
+        const stopMatch = pathname.match(/^\/api\/v1\/profiles\/([a-zA-Z0-9_-]{1,128})\/stop$/);
+        if (req.method === 'POST' && stopMatch) {
+          const pid = stopMatch[1];
+          const stopped = await stopProfileAsync(pid);
+          appendAuditLog('api.profile_stop', { targetId: pid, details: `Stopped ${stopped}` });
+          return sendJson(200, { ok: true, stopped });
+        }
+
+        return sendJson(404, { ok: false, error: 'NOT_FOUND' });
+      } catch (err) {
+        const error = err.message === 'SECURE_STORAGE_UNAVAILABLE' ? err.message : 'REQUEST_FAILED';
+        return sendJson(500, { ok: false, error });
+      }
     });
 
     srv.once('error', (err) => {
@@ -5242,7 +5125,15 @@ function getApiStatusCore() {
   };
 }
 
-async function configureApiCore(config = {}) {
+function configureApiCore(config = {}) {
+  // Wait for the previous listen/close cycle before replacing the active server.
+  const result = apiConfigurationQueue.then(() => applyApiConfiguration(config));
+  // Keep only a completion signal. The caller's result includes the bearer token.
+  apiConfigurationQueue = result.then(() => {}, () => {});
+  return result;
+}
+
+async function applyApiConfiguration(config) {
   const inp = isPlainObject(config) ? config : {};
   const cfg = loadApiConfig();
   if ('enabled' in inp) cfg.enabled = inp.enabled === true;
@@ -5253,9 +5144,8 @@ async function configureApiCore(config = {}) {
     }
     cfg.port = p;
   }
-  ensureApiToken(cfg);
-  saveApiConfig(cfg);
   try {
+    saveApiConfig(cfg);
     if (cfg.enabled) {
       await startAutomationApiServer(cfg.port);
     } else {
@@ -5272,6 +5162,7 @@ function rotateApiTokenCore() {
   const cfg = loadApiConfig();
   cfg.token = crypto.randomBytes(32).toString('hex');
   saveApiConfig(cfg);
+  if (automationApiTokenHash) automationApiTokenHash = hashApiToken(cfg.token);
   appendAuditLog('api.token_rotated', { level: 'security' });
   return { ok: true, token: cfg.token };
 }
@@ -5510,6 +5401,7 @@ if (ipcMain && typeof ipcMain.handle === 'function') {
     if (!res || res.canceled || !Array.isArray(res.filePaths) || !res.filePaths[0]) {
       return { ok: false, canceled: true };
     }
+    if (!isTrustedSender(e) || isVaultLocked()) return { ok: false, error: 'VAULT_LOCKED' };
     return validateExtensionDir(res.filePaths[0]);
   });
 
@@ -5579,6 +5471,7 @@ if (ipcMain && typeof ipcMain.handle === 'function') {
       if (!dlg || dlg.canceled || !dlg.filePath) {
         return { ok: false, canceled: true, profileCount: 0, proxyCount: 0 };
       }
+      if (!isTrustedSender(e) || isVaultLocked()) return { ok: false, error: 'VAULT_LOCKED' };
       fs.writeFileSync(dlg.filePath, res.envelopeJson, 'utf8');
       return {
         ok: true,
@@ -5608,6 +5501,7 @@ if (ipcMain && typeof ipcMain.handle === 'function') {
       if (!dlg || dlg.canceled || !Array.isArray(dlg.filePaths) || !dlg.filePaths[0]) {
         return { ok: false, canceled: true, importedProfiles: 0, importedProxies: 0 };
       }
+      if (!isTrustedSender(e) || isVaultLocked()) return { ok: false, error: 'VAULT_LOCKED' };
       inp.filePath = dlg.filePaths[0];
     }
     return importVaultBundleCore(password, inp);
@@ -5624,16 +5518,20 @@ if (ipcMain && typeof ipcMain.handle === 'function') {
     return clearAuditLogsCore();
   });
 
-  ipcMain.handle('api:status', (e) => {
+  ipcMain.handle('api:status', (e, includeToken) => {
     if (!isTrustedSender(e)) return { enabled: false, running: false, host: '127.0.0.1', port: DEFAULT_API_PORT, token: '', url: '' };
     if (isVaultLocked()) return { enabled: false, running: false, host: '127.0.0.1', port: DEFAULT_API_PORT, token: '', url: '' };
-    return getApiStatusCore();
+    const result = getApiStatusCore();
+    if (includeToken !== true) result.token = '';
+    return result;
   });
 
   ipcMain.handle('api:configure', async (e, config) => {
     if (!isTrustedSender(e)) return { ok: false, error: 'UNAUTHORIZED' };
     if (isVaultLocked()) return { ok: false, error: 'VAULT_LOCKED' };
-    return await configureApiCore(config);
+    const result = await configureApiCore(config);
+    if (!isTrustedSender(e) || isVaultLocked()) return { ok: false, error: 'VAULT_LOCKED' };
+    return result;
   });
 
   ipcMain.handle('api:rotateToken', (e) => {
@@ -6024,8 +5922,7 @@ if (ipcMain && typeof ipcMain.handle === 'function') {
     if (!isTrustedSender(e) || isVaultLocked()) return false;
     if (!Array.isArray(list)) return false;
     const sanitized = list.slice(0, 1000).map((item) => cleanSavedProxyItem(stripProtoKeys(item))).filter(Boolean);
-    saveProxies(sanitized);
-    return true;
+    return saveProxies(sanitized);
   });
 
   ipcMain.handle('proxies:test', async (e, proxyConfig) => {
@@ -6109,12 +6006,12 @@ if (ipcMain && typeof ipcMain.handle === 'function') {
   });
 
   ipcMain.handle('status:running', (e) => {
-    if (!isTrustedSender(e)) return { running: [], counts: {} };
+    if (!isTrustedSender(e) || isVaultLocked()) return { running: [], counts: {} };
     return runningSnapshot();
   });
 
   ipcMain.handle('status:chromium', (e) => {
-    if (!isTrustedSender(e)) return { found: false };
+    if (!isTrustedSender(e) || isVaultLocked()) return { found: false };
     const browsers = discoverBrowsers();
     const hasDownloaded = fs.existsSync(CHROMIUM_EXE);
     const engine = browsers[0] || null;
@@ -6132,17 +6029,17 @@ if (ipcMain && typeof ipcMain.handle === 'function') {
   });
 
   ipcMain.handle('status:dataFolder', (e) => {
-    if (!isTrustedSender(e)) return '';
+    if (!isTrustedSender(e) || isVaultLocked()) return '';
     return DATA_DIR;
   });
 
   ipcMain.handle('status:openDataFolder', (e) => {
-    if (!isTrustedSender(e)) return;
+    if (!isTrustedSender(e) || isVaultLocked()) return;
     shell.openPath(DATA_DIR);
   });
 
   ipcMain.handle('shell:openExternal', async (e, url) => {
-    if (!isTrustedSender(e)) return;
+    if (!isTrustedSender(e) || isVaultLocked()) return;
     if (isSafeExternalUrl(url)) {
       return shell.openExternal(url);
     }
@@ -6150,6 +6047,7 @@ if (ipcMain && typeof ipcMain.handle === 'function') {
 
   ipcMain.handle('chromium:download', async (e) => {
     if (!isTrustedSender(e)) return { ok: false, error: 'UNAUTHORIZED' };
+    if (isVaultLocked()) return { ok: false, error: 'VAULT_LOCKED' };
     const progress = (p) => {
       try {
         if (!e.sender.isDestroyed()) e.sender.send('chromium:progress', p);
@@ -6164,6 +6062,7 @@ if (ipcMain && typeof ipcMain.handle === 'function') {
 
   ipcMain.handle('ip:detect', async (e, proxyConfig) => {
     if (!isTrustedSender(e)) return { ok: false, error: 'UNAUTHORIZED' };
+    if (isVaultLocked()) return { ok: false, error: 'VAULT_LOCKED' };
     const p = cleanProxy(proxyConfig);
     if (p) {
       const res = await runRateLimitedProxyTest(p);

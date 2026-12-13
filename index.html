@@ -6,93 +6,98 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self';">
 <title>jozmoz — Multi-Profile Anti-Detect Browser</title>
 <link rel="icon" type="image/png" href="assets/icon.png">
+<link rel="stylesheet" href="assets/theme.css">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 
 <!-- Master Password App Lock Overlay -->
-<div id="appLockOverlay" class="app-lock-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="lockOverlayTitle">
+<div id="appLockOverlay" class="app-lock-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="lockOverlayTitle" aria-describedby="lockOverlayDesc">
   <div class="app-lock-card">
-    <div class="app-lock-logo">
-      <img src="assets/icon.png" class="app-lock-icon" alt="jozmoz">
+    <div class="app-lock-head">
+      <span class="app-lock-brand"><img src="assets/icon.png" class="app-lock-icon" alt="">jozmoz</span>
+      <button type="button" id="btnLockLangToggle" class="btn btn-ghost btn-sm">فارسی</button>
     </div>
-    <h2 id="lockOverlayTitle" data-i18n="lockScreenTitle">jozmoz Workspace Locked</h2>
-    <p class="app-lock-desc" data-i18n="lockScreenDesc">Enter your Master Password to decrypt and access your browser profiles.</p>
+    <svg class="app-lock-symbol" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+      <rect x="4.5" y="10" width="15" height="11" rx="3"></rect>
+      <path d="M7.5 10V7a4.5 4.5 0 0 1 9 0v3M12 14.5v2"></path>
+    </svg>
+    <h2 id="lockOverlayTitle" data-i18n="lockScreenTitle">Workspace locked</h2>
+    <p id="lockOverlayDesc" class="app-lock-desc" data-i18n="lockScreenDesc">Enter your master password to access your profiles.</p>
     <form id="appLockForm" class="app-lock-form" novalidate>
-      <div class="field">
+      <div id="appLockField" class="field">
         <label for="appLockPasswordInput" data-i18n="lblMasterPassword">Master Password</label>
-        <input type="password" id="appLockPasswordInput" autocomplete="current-password" required data-i18n="placeholderMasterPass" placeholder="Enter Master Password">
+        <div class="app-lock-entry">
+          <input type="password" id="appLockPasswordInput" autocomplete="current-password" aria-describedby="appLockError" required data-i18n="placeholderMasterPass" placeholder="Enter master password">
+          <button type="button" id="btnShowMasterPassword" class="btn btn-ghost btn-sm" aria-controls="appLockPasswordInput">Show</button>
+        </div>
       </div>
-      <div id="appLockError" class="app-lock-error" hidden></div>
-      <button type="submit" id="btnAppUnlock" class="btn btn-primary btn-block" data-i18n="btnUnlockApp">🔓 Unlock Workspace</button>
+      <div id="appLockError" class="app-lock-error" role="alert" hidden></div>
+      <button type="submit" id="btnAppUnlock" class="btn btn-primary btn-block" data-i18n="btnUnlockApp">Unlock workspace</button>
+      <button type="button" id="btnRetryVaultStatus" class="btn btn-primary btn-block" data-i18n="retryVaultStatus" hidden>Try again</button>
     </form>
-    <div class="app-lock-footer">
-      <button type="button" id="btnLockLangToggle" class="btn btn-ghost btn-sm">🌐 فارسی</button>
-    </div>
   </div>
 </div>
 
+<div id="workspaceContent" hidden>
 <div class="app" id="appRoot">
 
+  <a href="#searchInput" class="skip-search" data-i18n="findProfile">Find a profile</a>
   <header class="app-header">
     <div class="title-block">
       <span class="logo" aria-hidden="true"><img src="assets/icon.png" class="app-logo-icon" alt="jozmoz"></span>
       <div class="title-text">
         <div class="title-row">
           <h1 id="appTitle" data-i18n="appTitle">jozmoz</h1>
-          <span class="pro-badge">PRO</span>
         </div>
-        <p id="appSubtitle" class="subtitle" data-i18n="appSubtitle">Multi-Profile Anti-Detect Engine • Isolated Identities &amp; Zero-Leak Privacy</p>
+        <p id="appSubtitle" class="subtitle" data-i18n="appSubtitle">Browser profile manager</p>
       </div>
     </div>
     <div class="header-actions">
-      <button type="button" id="btnHeaderNew" class="btn btn-primary btn-sm" title="Create New Profile">
-        <span class="btn-icon" aria-hidden="true">＋</span> <span data-i18n="newCardTitle">New Profile</span>
-      </button>
       <button type="button" id="btnHeaderProxies" class="btn btn-secondary btn-sm" title="Proxy Manager">
-        <span aria-hidden="true">🌐</span> <span data-i18n="proxyManagerBtn">Proxy Manager</span>
+        <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM2 12h20M12 2c-5 5-5 15 0 20 5-5 5-15 0-20Z"/></svg> <span data-i18n="proxyManagerBtn">Proxy Manager</span>
       </button>
       <button type="button" id="btnHeaderSecurity" class="btn btn-secondary btn-sm" title="Security Center">
-        <span aria-hidden="true">🔐</span> <span data-i18n="securityCenterBtn">Security Center</span>
+        <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2 3.5 5.5V11q0 7 8.5 11 8.5-4 8.5-11V5.5ZM8 12l3 3 5-6"/></svg> <span data-i18n="securityCenterBtn">Security Center</span>
       </button>
       <button type="button" id="btnLockNowHeader" class="btn btn-secondary btn-sm" title="Lock Workspace" hidden>
-        <span aria-hidden="true">🔒</span> <span data-i18n="btnLockNow">Lock</span>
+        <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 10h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1ZM7 10V7a5 5 0 0 1 10 0v3M12 14v3"/></svg> <span data-i18n="btnLockNow">Lock</span>
       </button>
       <button type="button" id="btnDownloadChromium" class="btn btn-primary btn-sm" data-i18n="downloadChromiumBtn" title="Download browser engine" hidden>Download Browser</button>
       <span id="chromiumStatus" class="status-badge status-checking" role="status" aria-live="polite">Checking engine…</span>
 
       <div class="dropdown-wrapper" id="toolsDropdownWrapper">
         <button type="button" id="btnToolsMenu" class="btn btn-secondary btn-sm" aria-haspopup="true" aria-expanded="false" title="Tools &amp; Utilities">
-          <span aria-hidden="true">⚙️</span> <span data-i18n="toolsMenu">Tools</span> <span class="caret" aria-hidden="true">▾</span>
+          <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4M11 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0Zm6 10a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z"/></svg> <span data-i18n="toolsMenu">Tools</span> <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
         </button>
         <div id="toolsDropdown" class="dropdown-menu" hidden>
           <button type="button" id="btnToolsProxies" class="dropdown-item">
-            <span aria-hidden="true">🌐</span> <span data-i18n="proxyManagerBtn">Proxy Manager</span>
+            <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM2 12h20M12 2c-5 5-5 15 0 20 5-5 5-15 0-20Z"/></svg> <span data-i18n="proxyManagerBtn">Proxy Manager</span>
           </button>
           <button type="button" id="btnToolsSecurity" class="dropdown-item">
-            <span aria-hidden="true">🔐</span> <span data-i18n="securityCenterBtn">Security Center</span>
+            <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2 3.5 5.5V11q0 7 8.5 11 8.5-4 8.5-11V5.5ZM8 12l3 3 5-6"/></svg> <span data-i18n="securityCenterBtn">Security Center</span>
           </button>
           <button type="button" id="btnToolsBundle" class="dropdown-item">
-            <span aria-hidden="true">📦</span> <span data-i18n="menuBundleExportImport">Export / Import .jozmoz</span>
+            <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2 2 7v10l10 5 10-5V7ZM2 7l10 5 10-5M12 12v10M7 4.5l10 5"/></svg> <span data-i18n="menuBundleExportImport">Export / Import .jozmoz</span>
           </button>
           <button type="button" id="btnToolsAudit" class="dropdown-item">
-            <span aria-hidden="true">📜</span> <span data-i18n="menuAuditLog">Activity Audit Log</span>
+            <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 6v6l4 2"/></svg> <span data-i18n="menuAuditLog">Activity Audit Log</span>
           </button>
           <div class="card-menu-divider"></div>
           <button type="button" id="btnDataFolder" class="dropdown-item">
-            <span aria-hidden="true">📁</span> <span data-i18n="dataFolderBtn">Data Folder</span>
+            <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 6q0-2 2-2h5l3 3h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2Z"/></svg> <span data-i18n="dataFolderBtn">Data Folder</span>
           </button>
           <button type="button" id="btnContactAdmin" class="dropdown-item">
-            <span aria-hidden="true">💬</span> <span data-i18n="contactAdminBtn">Contact Admin</span>
+            <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 1-13 8l-6 2 2-6a9 9 0 1 1 17-4Z"/></svg> <span data-i18n="contactAdminBtn">Contact Admin</span>
           </button>
           <div class="card-menu-divider"></div>
           <button type="button" id="btnWipeAll" class="dropdown-item dropdown-item-danger">
-            <span aria-hidden="true">🧹</span> <span data-i18n="wipeAllBtn">Clean All Sessions</span>
+            <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg> <span data-i18n="wipeAllBtn">Clean All Sessions</span>
           </button>
         </div>
       </div>
 
-      <button type="button" id="btnLangToggle" class="btn btn-secondary btn-sm" title="Switch Language / تغییر زبان">🌐 فارسی</button>
+      <button type="button" id="btnLangToggle" class="btn btn-secondary btn-sm" title="Switch Language / تغییر زبان">فارسی</button>
     </div>
   </header>
 
@@ -116,18 +121,6 @@
     <span id="downloadPercent" class="download-percent">0%</span>
   </div>
 
-  <div id="statusBar" class="status-bar">
-    <span class="status-item"><span id="lblBrowserEngine" data-i18n="browserEngine">Engine:</span> <span id="chromiumPath" class="mono" dir="ltr">jozmoz</span></span>
-    <span class="status-sep" aria-hidden="true">•</span>
-    <span class="status-item"><span id="lblExecMode" data-i18n="execMode">Isolation:</span> <span class="badge-zero" data-i18n="execZeroData">🔒 Per-Profile Sandboxed</span></span>
-    <span class="status-sep" aria-hidden="true">•</span>
-    <span class="status-item"><span id="lblRunningCount" data-i18n="runningCount">Active:</span> <span id="activeCount">0</span></span>
-    <span class="status-sep" aria-hidden="true">•</span>
-    <span class="status-item"><span id="lockStatusPill" class="status-mini-pill">🔓 <span data-i18n="lockNotConfigured">App Lock: Off</span></span></span>
-    <span class="status-sep" aria-hidden="true">•</span>
-    <span class="status-item"><span id="apiStatusPill" class="status-mini-pill">⚡ <span data-i18n="apiDisabledShort">Local API: Off</span></span></span>
-  </div>
-
   <div class="workspace-layout">
     <!-- Pro Sidebar: Groups, Pinned, Status, Tags -->
     <aside class="workspace-sidebar" aria-label="Workspace Filters">
@@ -135,11 +128,11 @@
         <div class="sidebar-title" data-i18n="sidebarQuickFilters">Quick Views</div>
         <div class="sidebar-nav" id="quickViewsNav">
           <button type="button" class="sidebar-nav-btn active" data-quick-filter="all" id="btnFilterAll">
-            <span><span aria-hidden="true">🗂️</span> <span data-i18n="allProfiles">All Profiles</span></span>
+            <span><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 20a8 6 0 0 1 16 0Z"/></svg> <span data-i18n="allProfiles">All Profiles</span></span>
             <span class="sidebar-count" id="countAllProfiles">0</span>
           </button>
           <button type="button" class="sidebar-nav-btn" data-quick-filter="pinned" id="btnFilterPinned">
-            <span><span aria-hidden="true">★</span> <span data-i18n="pinnedProfiles">Pinned / Favorites</span></span>
+            <span><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="m12 2 3.1 6.4 7 .95-5.05 5 1.2 7L12 18l-6.25 3.35 1.2-7-5.05-5 7-.95Z"/></svg> <span data-i18n="pinnedProfiles">Pinned / Favorites</span></span>
             <span class="sidebar-count" id="countPinnedProfiles">0</span>
           </button>
         </div>
@@ -191,10 +184,18 @@
 
     <!-- Main Workspace Area -->
     <div class="workspace-main">
+      <div class="workspace-heading">
+        <h2 data-i18n="profilesTitle">Profiles</h2>
+          <span id="profilesCount" class="count"></span>
+      <button type="button" id="btnHeaderNew" class="btn btn-primary btn-sm" title="Create New Profile">
+        <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg> <span data-i18n="newCardTitle">New Profile</span>
+      </button>
+      </div>
       <div class="toolbar">
         <div class="search-wrap">
-          <span class="search-icon" aria-hidden="true">🔍</span>
-          <input type="search" id="searchInput" class="search" data-i18n="searchPlaceholder" placeholder="Search profile name, group, tags, proxy, or GPU..." autocomplete="off">
+          <span class="search-icon" aria-hidden="true"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-2 5 6 6"/></svg></span>
+          <input type="search" id="searchInput" name="profileSearch" aria-label="Find a profile" aria-keyshortcuts="Control+k" class="search" data-i18n="searchPlaceholder" placeholder="Search profile name, group, tags, proxy, or GPU..." autocomplete="off">
+          <kbd aria-hidden="true">Ctrl K</kbd>
         </div>
 
         <div class="toolbar-controls">
@@ -212,11 +213,10 @@
           </label>
 
           <div class="view-toggle" role="group" aria-label="View mode">
-            <button type="button" id="btnViewGrid" class="view-toggle-btn active" title="Grid View" aria-pressed="true">⊞</button>
-            <button type="button" id="btnViewList" class="view-toggle-btn" title="List View" aria-pressed="false">☰</button>
+            <button type="button" id="btnViewGrid" class="view-toggle-btn active" title="Grid View" aria-pressed="true" aria-label="Grid view"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v7H3ZM14 3h7v7h-7ZM3 14h7v7H3ZM14 14h7v7h-7Z"/></svg></button>
+            <button type="button" id="btnViewList" class="view-toggle-btn" title="List View" aria-pressed="false" aria-label="List view"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h1m4 0h11M4 12h1m4 0h11M4 19h1m4 0h11"/></svg></button>
           </div>
 
-          <span id="profilesCount" class="count"></span>
         </div>
       </div>
 
@@ -228,15 +228,15 @@
         </div>
         <div class="bulk-toolbar-actions">
           <button type="button" id="btnBulkLaunch" class="btn btn-primary btn-xs">
-            <span aria-hidden="true">▶</span> <span data-i18n="bulkLaunch">Launch</span>
+            <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 4q0-1 1-.5l13 8q1 .5 0 1l-13 8q-1 .5-1-.5Z"/></svg> <span data-i18n="bulkLaunch">Launch</span>
           </button>
           <button type="button" id="btnBulkStop" class="btn btn-secondary btn-xs">
-            <span aria-hidden="true">⏹</span> <span data-i18n="bulkStop">Stop</span>
+            <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5h14v14H5Z"/></svg> <span data-i18n="bulkStop">Stop</span>
           </button>
 
           <div class="bulk-inline-group">
             <select id="bulkProxySelect" class="select-input select-xs" aria-label="Assign Proxy">
-              <option value="" data-i18n="bulkAssignProxyOpt">🌐 Assign Proxy…</option>
+              <option value="" data-i18n="bulkAssignProxyOpt">Assign Proxy…</option>
               <option value="__round_robin__" data-i18n="bulkProxyRoundRobin">↻ Round-Robin (Alive Proxies)</option>
               <option value="__clear__" data-i18n="bulkProxyClear">✕ Clear Proxy</option>
             </select>
@@ -245,7 +245,7 @@
 
           <div class="bulk-inline-group">
             <select id="bulkStatusSelect" class="select-input select-xs" aria-label="Set Status">
-              <option value="" data-i18n="bulkSetStatusOpt">🏷️ Set Status…</option>
+              <option value="" data-i18n="bulkSetStatusOpt">Set Status…</option>
               <option value="ready" data-i18n="statusReady">Ready</option>
               <option value="review" data-i18n="statusReview">Review</option>
               <option value="archived" data-i18n="statusArchived">Archived</option>
@@ -259,14 +259,14 @@
           </div>
 
           <button type="button" id="btnBulkDelete" class="btn btn-danger btn-xs">
-            <span aria-hidden="true">🗑</span> <span data-i18n="bulkDelete">Delete</span>
+            <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg> <span data-i18n="bulkDelete">Delete</span>
           </button>
         </div>
       </div>
 
       <main class="main">
         <div id="emptyState" class="empty-state" hidden>
-          <div class="empty-icon" aria-hidden="true">🛡️</div>
+          <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2 3.5 5.5V11q0 7 8.5 11 8.5-4 8.5-11V5.5ZM8 12l3 3 5-6"/></svg>
           <h2 data-i18n="emptyTitle">No browser profiles yet</h2>
           <p data-i18n="emptyDesc">Create your first private profile. Each browser has a dedicated digital identity and preserves your logins &amp; history.</p>
           <button type="button" id="btnEmptyNew" class="btn btn-primary" data-i18n="emptyBtn">Create First Profile</button>
@@ -283,10 +283,23 @@
     </div>
   </div>
 
+  <div id="statusBar" class="status-bar">
+    <span class="status-item"><span id="lblBrowserEngine" data-i18n="browserEngine">Engine:</span> <span id="chromiumPath" class="mono" dir="ltr">jozmoz</span></span>
+    <span class="status-sep" aria-hidden="true">•</span>
+    <span class="status-item"><span id="lblExecMode" data-i18n="execMode">Isolation:</span> <span class="badge-zero" data-i18n="execZeroData">Per-Profile Sandboxed</span></span>
+    <span class="status-sep" aria-hidden="true">•</span>
+    <span class="status-item"><span id="lblRunningCount" data-i18n="runningCount">Active:</span> <span id="activeCount">0</span></span>
+    <span class="status-sep" aria-hidden="true">•</span>
+    <span class="status-item"><span id="lockStatusPill" class="status-mini-pill"><span data-i18n="lockNotConfigured">App Lock: Off</span></span></span>
+    <span class="status-sep" aria-hidden="true">•</span>
+    <span class="status-item"><span id="apiStatusPill" class="status-mini-pill"><span data-i18n="apiDisabledShort">Local API: Off</span></span></span>
+  </div>
+
   <footer class="app-footer">
+    <span dir="ltr">jozmoz v3.0.2</span>
     <span id="footerCredit" data-i18n="footerCredit">jozmoz Pro | Multi-Profile Anti-Detect &amp; Privacy Engine</span>
     <span class="footer-separator" aria-hidden="true">•</span>
-    <a href="https://t.me/jozm0z" id="linkContactAdmin" class="footer-link" target="_blank" data-i18n="contactAdminLink">💬 Support &amp; Admin: @jozm0z</a>
+    <a href="https://t.me/jozm0z" id="linkContactAdmin" class="footer-link" target="_blank" data-i18n="contactAdminLink">Support &amp; Admin: @jozm0z</a>
   </footer>
 </div>
 
@@ -300,62 +313,66 @@
         </label>
         <span class="color-dot" aria-hidden="true"></span>
         <h3 class="profile-name"></h3>
-        <button type="button" class="pin-btn" data-action="pin" title="Pin / Favorite" aria-label="Pin profile">☆</button>
-        <span class="pill pill-active" data-active-badge hidden>● Active</span>
-        <span class="pill pill-status" data-status-badge>Ready</span>
-        <span class="pill pill-group" data-group-badge hidden></span>
+        <button type="button" class="pin-btn" data-action="pin" title="Pin / Favorite" aria-label="Pin profile"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="m12 2 3.1 6.4 7 .95-5.05 5 1.2 7L12 18l-6.25 3.35 1.2-7-5.05-5 7-.95Z"/></svg></button>
       </div>
       <div class="card-top-actions">
-        <button type="button" class="card-edit-btn" data-action="clone" title="Quick Clone" aria-label="Quick Clone">📋</button>
-        <button type="button" class="card-edit-btn" data-action="edit" title="Edit Profile" aria-label="Edit Profile">✎</button>
+        <button type="button" class="card-edit-btn" data-action="clone" title="Quick Clone" aria-label="Quick Clone"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M10 8h9q2 0 2 2v9q0 2-2 2h-9q-2 0-2-2v-9q0-2 2-2ZM15 5q0-2-2-2H5Q3 3 3 5v8q0 2 2 2"/></svg></button>
+        <button type="button" class="card-edit-btn" data-action="edit" title="Edit Profile" aria-label="Edit Profile"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="m4 15 12-12q1-1 2 0l3 3q1 1 0 2L9 20l-6 1ZM14 5l5 5"/></svg></button>
         <div class="card-menu-wrapper">
-          <button type="button" class="card-menu-btn" data-action="toggle-menu" title="More options" aria-label="More options">⋮</button>
+          <button type="button" class="card-menu-btn" data-action="toggle-menu" title="More options" aria-label="More options"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h.8m6.8 0h.8m6.8 0h.8"/></svg></button>
           <div class="card-menu-dropdown" hidden>
-            <button type="button" class="card-menu-item" data-action="cookies"><span aria-hidden="true">🍪</span> <span data-i18n="menuCookies">Cookies (Import/Export)</span></button>
-            <button type="button" class="card-menu-item" data-action="clean-cache"><span aria-hidden="true">🧽</span> <span data-i18n="menuCleanCache">Safe Cache Clean</span></button>
-            <button type="button" class="card-menu-item" data-action="clone"><span aria-hidden="true">📋</span> <span data-i18n="menuClone">Clone Profile</span></button>
-            <button type="button" class="card-menu-item" data-action="randomize"><span aria-hidden="true">🎲</span> <span data-i18n="menuRandomize">New Digital Identity</span></button>
-            <button type="button" class="card-menu-item" data-action="wipe"><span aria-hidden="true">🧹</span> <span data-i18n="menuWipe">Wipe Session Data</span></button>
+            <button type="button" class="card-menu-item" data-action="cookies"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 13a9 9 0 1 1-10-10q0 5 5 5 0 5 5 5ZM8 10h.5M14 16h.5M8 15h.5M20 4h.5"/></svg> <span data-i18n="menuCookies">Cookies (Import/Export)</span></button>
+            <button type="button" class="card-menu-item" data-action="clean-cache"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 4v6h-6M3 20v-6h6M4 9a8.5 8.5 0 0 1 16-1l1 2M3 14l1 2a8.5 8.5 0 0 0 16-1"/></svg> <span data-i18n="menuCleanCache">Safe Cache Clean</span></button>
+            <button type="button" class="card-menu-item" data-action="clone"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M10 8h9q2 0 2 2v9q0 2-2 2h-9q-2 0-2-2v-9q0-2 2-2ZM15 5q0-2-2-2H5Q3 3 3 5v8q0 2 2 2"/></svg> <span data-i18n="menuClone">Clone Profile</span></button>
+            <button type="button" class="card-menu-item" data-action="randomize"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M11 3q1 8 9 9-8 1-9 9-1-8-9-9 8-1 9-9ZM19 2v5M16.5 4.5h5"/></svg> <span data-i18n="menuRandomize">New Digital Identity</span></button>
+            <button type="button" class="card-menu-item" data-action="wipe"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg> <span data-i18n="menuWipe">Wipe Session Data</span></button>
             <div class="card-menu-divider"></div>
-            <button type="button" class="card-menu-item card-menu-item-danger" data-action="delete"><span aria-hidden="true">🗑</span> <span data-i18n="menuDelete">Delete Profile</span></button>
+            <button type="button" class="card-menu-item card-menu-item-danger" data-action="delete"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg> <span data-i18n="menuDelete">Delete Profile</span></button>
           </div>
         </div>
       </div>
     </div>
 
-    <div class="card-tags" data-card-tags hidden></div>
-
-    <!-- Fingerprint & Storage Chips -->
-    <div class="fp-chips">
-      <span class="chip chip-os" data-chip="os">💻 Windows</span>
-      <span class="chip chip-tz" data-chip="tz">🌍 New York</span>
-      <span class="chip chip-gpu" data-chip="gpu">🎮 RTX 4070</span>
-      <span class="chip chip-hw" data-chip="hw">⚡ 8 Cores / 16GB</span>
-      <span class="chip chip-mode chip-persistent" data-chip="mode" title="Storage status">💾 Persistent</span>
-      <span class="chip chip-storage" data-chip="storage" title="Disk usage">💿 0 MB</span>
-      <span class="chip chip-proxy" data-chip="proxy" hidden>🌐 Proxy</span>
-      <span class="chip chip-ext" data-chip="ext" hidden>🧩 0 Ext</span>
+    <div class="card-badges">
+      <span class="pill pill-active" data-active-badge hidden>● Active</span>
+      <span class="pill pill-status" data-status-badge>Ready</span>
+      <span class="pill pill-group" data-group-badge hidden></span>
+      <div class="card-tags" data-card-tags hidden></div>
     </div>
 
     <p class="card-notes" data-card-notes hidden></p>
     <p class="startup-url" dir="ltr" hidden></p>
 
     <div class="card-meta-row">
-      <p class="last-launched"></p>
-      <div class="card-meta-actions">
-        <button type="button" class="btn-mini-action" data-action="clean-cache" title="Safe Cache Clean (keeps logins &amp; cookies)">
-          <span aria-hidden="true">🧽</span> <span data-i18n="cleanCacheShort">Clean Cache</span>
-        </button>
-        <button type="button" class="btn-mini-action btn-mini-danger" data-action="wipe" title="Clear all profile data, cookies &amp; sessions">
-          <span aria-hidden="true">🧹</span> <span data-i18n="clearDataShort">Clear Data</span>
-        </button>
-      </div>
+      <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 6v6l4 2"/></svg><p class="last-launched"></p>
     </div>
 
+    <details class="profile-details">
+      <summary><span data-i18n="profileDetails">Details</span><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></summary>
+      <div class="fp-chips">
+        <span class="chip chip-os" data-chip="os">Windows</span>
+        <span class="chip chip-tz" data-chip="tz">New York</span>
+        <span class="chip chip-gpu" data-chip="gpu">RTX 4070</span>
+        <span class="chip chip-hw" data-chip="hw">8 Cores / 16GB</span>
+        <span class="chip chip-mode chip-persistent" data-chip="mode" title="Storage status">Persistent</span>
+        <span class="chip chip-storage" data-chip="storage" title="Disk usage">0 MB</span>
+        <span class="chip chip-proxy" data-chip="proxy" hidden>Proxy</span>
+        <span class="chip chip-ext" data-chip="ext" hidden>0 Ext</span>
+      </div>
+      <div class="card-meta-actions">
+        <button type="button" class="btn-mini-action" data-action="clean-cache" title="Safe Cache Clean (keeps logins &amp; cookies)">
+          <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 4v6h-6M3 20v-6h6M4 9a8.5 8.5 0 0 1 16-1l1 2M3 14l1 2a8.5 8.5 0 0 0 16-1"/></svg> <span data-i18n="cleanCacheShort">Clean Cache</span>
+        </button>
+        <button type="button" class="btn-mini-action btn-mini-danger" data-action="wipe" title="Clear all profile data, cookies &amp; sessions">
+          <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg> <span data-i18n="clearDataShort">Clear Data</span>
+        </button>
+      </div>
+    </details>
+
     <div class="card-actions">
-      <button type="button" class="btn btn-primary btn-launch" data-action="launch">▶ <span data-i18n="launchBtn">Launch Profile</span></button>
-      <button type="button" class="btn btn-danger btn-stop" data-action="stop" hidden>⏹ <span data-i18n="stopBtn">Stop Browser</span></button>
-      <button type="button" class="btn btn-secondary btn-cookies" data-action="cookies" title="Cookies">🍪</button>
+      <button type="button" class="btn btn-primary btn-launch" data-action="launch"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 4q0-1 1-.5l13 8q1 .5 0 1l-13 8q-1 .5-1-.5Z"/></svg> <span data-i18n="launchBtn">Launch Profile</span></button>
+      <button type="button" class="btn btn-danger btn-stop" data-action="stop" hidden><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5h14v14H5Z"/></svg> <span data-i18n="stopBtn">Stop Browser</span></button>
+      <button type="button" class="btn btn-secondary btn-cookies" data-action="cookies" title="Cookies" aria-label="Cookies"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 13a9 9 0 1 1-10-10q0 5 5 5 0 5 5 5ZM8 10h.5M14 16h.5M8 15h.5M20 4h.5"/></svg></button>
     </div>
   </article>
 </template>
@@ -367,28 +384,28 @@
   <div class="modal modal-lg" role="dialog" aria-modal="true" aria-labelledby="profileModalTitle">
     <div class="modal-head">
       <div class="modal-head-title">
-        <span class="modal-icon" aria-hidden="true">🛡️</span>
+        <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2 3.5 5.5V11q0 7 8.5 11 8.5-4 8.5-11V5.5ZM8 12l3 3 5-6"/></svg>
         <h2 id="profileModalTitle" data-i18n="createTitle">Create New Profile</h2>
       </div>
-      <button type="button" id="profileModalClose" class="icon-btn" title="Close" aria-label="Close">✕</button>
+      <button type="button" id="profileModalClose" class="icon-btn" title="Close" aria-label="Close"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
     </div>
 
     <!-- Modal Tab Bar -->
     <div class="modal-tabs" role="tablist">
       <button type="button" class="modal-tab-btn active" data-tab="tabGeneral" role="tab" aria-selected="true">
-        <span class="tab-icon" aria-hidden="true">🗂️</span> <span data-i18n="tabGeneral">General &amp; Storage</span>
+        <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 20a8 6 0 0 1 16 0Z"/></svg> <span data-i18n="tabGeneral">General &amp; Storage</span>
       </button>
-      <button type="button" class="modal-tab-btn" data-tab="tabFingerprint" role="tab" aria-selected="false">
-        <span class="tab-icon" aria-hidden="true">🛡️</span> <span data-i18n="tabFingerprint">Identity &amp; Hardware</span>
+      <button type="button" class="modal-tab-btn" data-tab="tabFingerprint" role="tab" aria-selected="false" tabindex="-1">
+        <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2 3.5 5.5V11q0 7 8.5 11 8.5-4 8.5-11V5.5ZM8 12l3 3 5-6"/></svg> <span data-i18n="tabFingerprint">Identity &amp; Hardware</span>
       </button>
-      <button type="button" class="modal-tab-btn" data-tab="tabProxy" role="tab" aria-selected="false">
-        <span class="tab-icon" aria-hidden="true">🌐</span> <span data-i18n="tabProxy">Proxy Tunnel</span>
+      <button type="button" class="modal-tab-btn" data-tab="tabProxy" role="tab" aria-selected="false" tabindex="-1">
+        <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM2 12h20M12 2c-5 5-5 15 0 20 5-5 5-15 0-20Z"/></svg> <span data-i18n="tabProxy">Proxy Tunnel</span>
       </button>
-      <button type="button" class="modal-tab-btn" data-tab="tabExtensions" role="tab" aria-selected="false">
-        <span class="tab-icon" aria-hidden="true">🧩</span> <span data-i18n="tabExtensions">Extensions &amp; Cookies</span>
+      <button type="button" class="modal-tab-btn" data-tab="tabExtensions" role="tab" aria-selected="false" tabindex="-1">
+        <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2 2 7v10l10 5 10-5V7ZM2 7l10 5 10-5M12 12v10M7 4.5l10 5"/></svg> <span data-i18n="tabExtensions">Extensions &amp; Cookies</span>
       </button>
-      <button type="button" class="modal-tab-btn" data-tab="tabActivity" role="tab" aria-selected="false">
-        <span class="tab-icon" aria-hidden="true">📜</span> <span data-i18n="tabActivity">Activity Timeline</span>
+      <button type="button" class="modal-tab-btn" data-tab="tabActivity" role="tab" aria-selected="false" tabindex="-1">
+        <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 6v6l4 2"/></svg> <span data-i18n="tabActivity">Activity Timeline</span>
       </button>
     </div>
 
@@ -457,7 +474,7 @@
             <label class="storage-card">
               <input type="checkbox" id="profileSaveData" checked>
               <div class="storage-info">
-                <span class="storage-title" data-i18n="lblSaveData">💾 Persistent Storage (History, cookies, and logins remain saved)</span>
+                <span class="storage-title" data-i18n="lblSaveData">Persistent Storage (History, cookies, and logins remain saved)</span>
                 <span class="storage-desc" data-i18n="hintSaveData">When enabled, accounts and cookies persist across sessions. When unchecked, session is 100% ephemeral and destroyed on close.</span>
               </div>
             </label>
@@ -471,10 +488,10 @@
               </div>
               <div class="modal-storage-actions">
                 <button type="button" id="btnModalCleanCache" class="btn btn-secondary btn-sm">
-                  <span aria-hidden="true">🧽</span> <span data-i18n="btnSafeCleanCache">Safe Cache Clean (Keep Logins)</span>
+                  <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 4v6h-6M3 20v-6h6M4 9a8.5 8.5 0 0 1 16-1l1 2M3 14l1 2a8.5 8.5 0 0 0 16-1"/></svg> <span data-i18n="btnSafeCleanCache">Safe Cache Clean (Keep Logins)</span>
                 </button>
                 <button type="button" id="btnModalWipeData" class="btn btn-danger btn-sm">
-                  <span aria-hidden="true">🧹</span> <span data-i18n="btnClearProfileData">Clear All Data</span>
+                  <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg> <span data-i18n="btnClearProfileData">Clear All Data</span>
                 </button>
               </div>
             </div>
@@ -497,10 +514,10 @@
             <div class="section-head">
               <div class="section-title" data-i18n="secFingerprint">2. Digital Identity &amp; Anti-Detect Fingerprint</div>
               <div class="quick-action-group">
-                <button type="button" id="btnWhoerVpnSafe" class="btn btn-primary btn-sm" data-i18n="btnWhoerVpnSafe" title="Match Linux TCP/IP exit (VPN/AWS/V2Ray) for 100% Whoer score">🛡️ Whoer &amp; VPN 100%</button>
-                <button type="button" id="btnGoogleSafePersona" class="btn btn-primary btn-sm btn-google-safe" data-i18n="btnGoogleSafePersona" title="Generate Google/Gmail Safe Persona with 100% attribute harmony">✨ Google &amp; Gmail Safe</button>
-                <button type="button" id="btnAutoDetectIp" class="btn btn-secondary btn-sm" data-i18n="btnAutoDetectIp" title="Auto-detect timezone &amp; language based on current IP">⚡ Auto-Detect with IP</button>
-                <button type="button" id="btnSmartRandomize" class="btn btn-secondary btn-sm" data-i18n="btnSmartRandomize" title="Generate realistic random fingerprint">🎲 Smart Randomize</button>
+                <button type="button" id="btnWhoerVpnSafe" class="btn btn-primary btn-sm" data-i18n="btnWhoerVpnSafe" title="Match Linux TCP/IP exit (VPN/AWS/V2Ray) for 100% Whoer score">Whoer &amp; VPN 100%</button>
+                <button type="button" id="btnGoogleSafePersona" class="btn btn-primary btn-sm btn-google-safe" data-i18n="btnGoogleSafePersona" title="Generate Google/Gmail Safe Persona with 100% attribute harmony">Google &amp; Gmail Safe</button>
+                <button type="button" id="btnAutoDetectIp" class="btn btn-secondary btn-sm" data-i18n="btnAutoDetectIp" title="Auto-detect timezone &amp; language based on current IP">Auto-Detect with IP</button>
+                <button type="button" id="btnSmartRandomize" class="btn btn-secondary btn-sm" data-i18n="btnSmartRandomize" title="Generate realistic random fingerprint">Smart Randomize</button>
               </div>
             </div>
 
@@ -641,7 +658,7 @@
             <div class="checkbox-grid">
               <label class="check-item check-highlight">
                 <input type="checkbox" id="fpCaptchaSafe" checked>
-                <span data-i18n="chkCaptchaSafe">🛡️ Cloudflare Turnstile &amp; Captcha Safe Compatibility</span>
+                <span data-i18n="chkCaptchaSafe">Cloudflare Turnstile &amp; Captcha Safe Compatibility</span>
               </label>
               <label class="check-item">
                 <input type="checkbox" id="fpCanvasNoise" checked>
@@ -661,7 +678,7 @@
               </label>
               <label class="check-item check-highlight-green">
                 <input type="checkbox" id="fpDnsProtection" checked>
-                <span data-i18n="chkDnsProtection">🔒 DNS Leak Protection &amp; Secure DoH</span>
+                <span data-i18n="chkDnsProtection">DNS Leak Protection &amp; Secure DoH</span>
               </label>
             </div>
           </div>
@@ -681,7 +698,7 @@
               <div class="field proxy-picker-field">
                 <div class="proxy-picker-header">
                   <label for="profileProxyPicker">
-                    <span aria-hidden="true">🌐</span> <span data-i18n="lblSelectFromManager">Select Saved Proxy:</span>
+                    <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM2 12h20M12 2c-5 5-5 15 0 20 5-5 5-15 0-20Z"/></svg> <span data-i18n="lblSelectFromManager">Select Saved Proxy:</span>
                   </label>
                   <button type="button" id="btnOpenProxyManagerFromProfile" class="btn-link-action" data-i18n="btnManageProxies">
                     ⚡ Open Proxy Manager
@@ -727,7 +744,7 @@
               </div>
 
               <div class="proxy-action-bar">
-                <button type="button" id="btnTestProxy" class="btn btn-secondary btn-sm" data-i18n="btnTestProxy" title="Test proxy ping and connectivity">⚡ Test Proxy Connection</button>
+                <button type="button" id="btnTestProxy" class="btn btn-secondary btn-sm" data-i18n="btnTestProxy" title="Test proxy ping and connectivity">Test Proxy Connection</button>
                 <span id="proxyTestResult" class="proxy-test-badge" hidden></span>
               </div>
             </div>
@@ -739,7 +756,7 @@
           <div class="form-section">
             <div class="section-head">
               <div class="section-title" data-i18n="secExtensions">4. Custom Unpacked Extensions</div>
-              <button type="button" id="btnPickExtensionDir" class="btn btn-secondary btn-xs" data-i18n="btnBrowseExtFolder">📁 Browse Folder</button>
+              <button type="button" id="btnPickExtensionDir" class="btn btn-secondary btn-xs" data-i18n="btnBrowseExtFolder">Browse Folder</button>
             </div>
             <p class="hint" data-i18n="hintExtensions">Load unpacked Chromium MV3/MV2 extension folders specifically for this profile (loaded alongside jozmoz anti-detect stealth engine).</p>
             <div class="ext-add-row">
@@ -753,7 +770,7 @@
             <div class="section-head">
               <div class="section-title" data-i18n="secCookies">5. Cookie Manager (JSON &amp; Netscape)</div>
               <button type="button" id="btnOpenCookiesFromModal" class="btn btn-primary btn-sm">
-                <span aria-hidden="true">🍪</span> <span data-i18n="btnOpenCookiesModal">Import / Export Cookies</span>
+                <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 13a9 9 0 1 1-10-10q0 5 5 5 0 5 5 5ZM8 10h.5M14 16h.5M8 15h.5M20 4h.5"/></svg> <span data-i18n="btnOpenCookiesModal">Import / Export Cookies</span>
               </button>
             </div>
             <p class="hint" id="modalCookiesHint" data-i18n="hintCookiesModal">Import or export cookies in JSON or Netscape HTTP Cookie File format for this profile. Save the profile first before managing cookies on a brand new profile.</p>
@@ -773,7 +790,7 @@
 
         <!-- Security & Storage Notice -->
         <div class="zero-data-note">
-          <span class="note-icon" aria-hidden="true">🛡️</span>
+          <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2 3.5 5.5V11q0 7 8.5 11 8.5-4 8.5-11V5.5ZM8 12l3 3 5-6"/></svg>
           <div class="note-text">
             <strong data-i18n="noteTitle">jozmoz Profile Isolation &amp; Storage:</strong>
             <span data-i18n="noteDesc">In persistent mode, logins and cookies are isolated in dedicated profile storage. In ephemeral mode, all session data is permanently destroyed upon browser exit.</span>
@@ -783,7 +800,7 @@
       <!-- End modal-body-scroll -->
 
       <div class="modal-actions">
-        <button type="button" id="btnDeleteProfileModal" class="btn btn-danger" style="margin-inline-end: auto;" data-i18n="deleteProfileBtn" hidden>🗑 Delete Profile</button>
+        <button type="button" id="btnDeleteProfileModal" class="btn btn-danger" style="margin-inline-end: auto;" data-i18n="deleteProfileBtn" hidden>Delete Profile</button>
         <button type="button" id="btnCancelProfile" class="btn btn-ghost" data-i18n="cancel">Cancel</button>
         <button type="submit" id="btnSaveProfile" class="btn btn-primary" data-i18n="saveCreate">Create Profile</button>
       </div>
@@ -796,18 +813,18 @@
   <div class="modal modal-lg" role="dialog" aria-modal="true" aria-labelledby="cookieModalTitle">
     <div class="modal-head">
       <div class="modal-head-title">
-        <span class="modal-icon" aria-hidden="true">🍪</span>
+        <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 13a9 9 0 1 1-10-10q0 5 5 5 0 5 5 5ZM8 10h.5M14 16h.5M8 15h.5M20 4h.5"/></svg>
         <div>
           <h2 id="cookieModalTitle" data-i18n="cookieModalTitle">Cookie Import &amp; Export</h2>
           <div class="modal-subtitle" id="cookieModalProfileName"></div>
         </div>
       </div>
-      <button type="button" id="cookieModalClose" class="icon-btn" title="Close" aria-label="Close">✕</button>
+      <button type="button" id="cookieModalClose" class="icon-btn" title="Close" aria-label="Close"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
     </div>
 
     <div class="modal-tabs" role="tablist">
       <button type="button" class="cookie-tab-btn modal-tab-btn active" data-cookie-tab="cookieImportPane" role="tab" aria-selected="true" data-i18n="cookieTabImport">Import Cookies</button>
-      <button type="button" class="cookie-tab-btn modal-tab-btn" data-cookie-tab="cookieExportPane" role="tab" aria-selected="false" data-i18n="cookieTabExport">Export Cookies</button>
+      <button type="button" class="cookie-tab-btn modal-tab-btn" data-cookie-tab="cookieExportPane" role="tab" aria-selected="false" tabindex="-1" data-i18n="cookieTabExport">Export Cookies</button>
     </div>
 
     <div class="modal-body-scroll">
@@ -824,7 +841,7 @@
             </div>
             <div class="field col-half" style="justify-content: flex-end;">
               <label class="btn btn-secondary btn-sm file-upload-btn" style="margin-top:20px;">
-                <span aria-hidden="true">📂</span> <span data-i18n="btnLoadCookieFile">Load from File (.json / .txt)</span>
+                <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 6q0-2 2-2h5l3 3h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2Z"/></svg> <span data-i18n="btnLoadCookieFile">Load from File (.json / .txt)</span>
                 <input type="file" id="cookieFileInput" accept=".json,.txt" hidden>
               </label>
             </div>
@@ -834,7 +851,7 @@
             <textarea id="cookieImportText" class="proxy-bulk-textarea" dir="ltr" rows="9" placeholder='[{"domain":".example.com","name":"session","value":"..."}]&#10;# or Netscape format:&#10;.example.com&#9;TRUE&#9;/&#9;TRUE&#9;1799999999&#9;session&#9;abc123'></textarea>
           </div>
           <div class="proxy-bulk-actions">
-            <button type="button" id="btnImportCookies" class="btn btn-primary btn-sm" data-i18n="btnDoImportCookies">🍪 Import Cookies to Profile</button>
+            <button type="button" id="btnImportCookies" class="btn btn-primary btn-sm" data-i18n="btnDoImportCookies">Import Cookies to Profile</button>
           </div>
         </div>
       </div>
@@ -858,8 +875,8 @@
             <textarea id="cookieExportText" class="proxy-bulk-textarea" dir="ltr" rows="9" readonly placeholder="Click Read Profile Cookies to export..."></textarea>
           </div>
           <div class="proxy-bulk-actions">
-            <button type="button" id="btnCopyExportCookies" class="btn btn-secondary btn-sm" data-i18n="btnCopy">📋 Copy</button>
-            <button type="button" id="btnDownloadExportCookies" class="btn btn-primary btn-sm" data-i18n="btnDownloadFile">⬇ Save File</button>
+            <button type="button" id="btnCopyExportCookies" class="btn btn-secondary btn-sm" data-i18n="btnCopy">Copy</button>
+            <button type="button" id="btnDownloadExportCookies" class="btn btn-primary btn-sm" data-i18n="btnDownloadFile">Save File</button>
           </div>
         </div>
       </div>
@@ -876,27 +893,27 @@
   <div class="modal modal-xl" role="dialog" aria-modal="true" aria-labelledby="securityCenterTitle">
     <div class="modal-head">
       <div class="modal-head-title">
-        <div class="modal-icon-badge" aria-hidden="true">🔐</div>
+        <div class="modal-icon-badge" aria-hidden="true"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2 3.5 5.5V11q0 7 8.5 11 8.5-4 8.5-11V5.5ZM8 12l3 3 5-6"/></svg></div>
         <div>
           <h2 id="securityCenterTitle" data-i18n="securityCenterTitle">Security Center &amp; Automation</h2>
-          <div class="modal-subtitle" id="securityCenterSubtitle" data-i18n="securityCenterSubtitle">App Lock • Encrypted .jozmoz Bundles • Audit Log • Local Loopback API</div>
+          <div class="modal-subtitle" id="securityCenterSubtitle" data-i18n="securityCenterSubtitle">Manage workspace access, backups and local automation.</div>
         </div>
       </div>
-      <button type="button" id="securityCenterClose" class="icon-btn" title="Close" aria-label="Close">✕</button>
+      <button type="button" id="securityCenterClose" class="icon-btn" title="Close" aria-label="Close"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
     </div>
 
     <div class="modal-tabs" role="tablist">
       <button type="button" class="sec-tab-btn modal-tab-btn active" data-sec-tab="secTabLock" role="tab" aria-selected="true">
-        <span class="tab-icon" aria-hidden="true">🔒</span> <span data-i18n="secTabLock">Master Password Lock</span>
+        <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 10h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1ZM7 10V7a5 5 0 0 1 10 0v3M12 14v3"/></svg> <span data-i18n="secTabLock">App lock</span>
       </button>
-      <button type="button" class="sec-tab-btn modal-tab-btn" data-sec-tab="secTabBundle" role="tab" aria-selected="false">
-        <span class="tab-icon" aria-hidden="true">📦</span> <span data-i18n="secTabBundle">Encrypted .jozmoz Bundle</span>
+      <button type="button" class="sec-tab-btn modal-tab-btn" data-sec-tab="secTabBundle" role="tab" aria-selected="false" tabindex="-1">
+        <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2 2 7v10l10 5 10-5V7ZM2 7l10 5 10-5M12 12v10M7 4.5l10 5"/></svg> <span data-i18n="secTabBundle">Encrypted bundles</span>
       </button>
-      <button type="button" class="sec-tab-btn modal-tab-btn" data-sec-tab="secTabAudit" role="tab" aria-selected="false">
-        <span class="tab-icon" aria-hidden="true">📜</span> <span data-i18n="secTabAudit">Activity Audit Log</span>
+      <button type="button" class="sec-tab-btn modal-tab-btn" data-sec-tab="secTabAudit" role="tab" aria-selected="false" tabindex="-1">
+        <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 6v6l4 2"/></svg> <span data-i18n="secTabAudit">Activity log</span>
       </button>
-      <button type="button" class="sec-tab-btn modal-tab-btn" data-sec-tab="secTabApi" role="tab" aria-selected="false">
-        <span class="tab-icon" aria-hidden="true">⚡</span> <span data-i18n="secTabApi">Loopback Automation API</span>
+      <button type="button" class="sec-tab-btn modal-tab-btn" data-sec-tab="secTabApi" role="tab" aria-selected="false" tabindex="-1">
+        <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M11 3q1 8 9 9-8 1-9 9-1-8-9-9 8-1 9-9ZM19 2v5M16.5 4.5h5"/></svg> <span data-i18n="secTabApi">Local API</span>
       </button>
     </div>
 
@@ -905,20 +922,19 @@
       <div id="secTabLock" class="sec-pane active">
         <div class="form-section">
           <div class="section-head">
-            <div class="section-title" data-i18n="secLockHeading">Master Password App Lock</div>
-            <span id="secLockStateBadge" class="status-badge status-checking">Checking…</span>
+            <div class="section-title" data-i18n="secLockHeading">Workspace access</div>
+            <div class="sec-lock-actions-bar">
+              <span id="secLockStateBadge" class="status-badge status-checking">Checking…</span>
+              <button type="button" id="btnSecLockNow" class="btn btn-secondary btn-sm" hidden>
+                <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 10h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1ZM7 10V7a5 5 0 0 1 10 0v3M12 14v3"/></svg> <span data-i18n="btnLockWorkspaceNow">Lock now</span>
+              </button>
+            </div>
           </div>
-          <p class="hint" data-i18n="secLockDesc">Protect your multi-profile workspace with a Master Password. When locked, profiles, proxies, and launch controls cannot be accessed without unlocking.</p>
-
-          <div class="sec-lock-actions-bar">
-            <button type="button" id="btnSecLockNow" class="btn btn-secondary btn-sm" hidden>
-              <span aria-hidden="true">🔒</span> <span data-i18n="btnLockWorkspaceNow">Lock Workspace Now</span>
-            </button>
-          </div>
+          <p class="hint" data-i18n="secLockDesc">Require a master password to view profiles, manage proxies or launch a browser.</p>
 
           <div class="fields-row">
             <div class="form-section col-half" style="margin:0;">
-              <div class="section-title" id="secSetPassTitle" data-i18n="secSetPassTitle">Set / Change Master Password</div>
+              <div class="section-title" id="secSetPassTitle" data-i18n="secSetPassTitle">Set a master password</div>
               <div class="field" id="secCurrentPassWrap" hidden>
                 <label for="secCurrentPass" data-i18n="lblCurrentPassword">Current Password</label>
                 <input type="password" id="secCurrentPass" autocomplete="current-password">
@@ -931,7 +947,7 @@
                 <label for="secConfirmPass" data-i18n="lblConfirmPassword">Confirm Master Password</label>
                 <input type="password" id="secConfirmPass" autocomplete="new-password" minlength="4">
               </div>
-              <button type="button" id="btnSetMasterPassword" class="btn btn-primary btn-sm" data-i18n="btnSaveMasterPass">🔐 Set Master Password</button>
+              <button type="button" id="btnSetMasterPassword" class="btn btn-primary btn-sm" data-i18n="btnSaveMasterPass">Set Master Password</button>
             </div>
 
             <div class="form-section col-half" id="secDisablePassBox" style="margin:0;" hidden>
@@ -941,7 +957,7 @@
                 <label for="secDisablePassInput" data-i18n="lblCurrentPassword">Current Password</label>
                 <input type="password" id="secDisablePassInput" autocomplete="current-password">
               </div>
-              <button type="button" id="btnDisableMasterPassword" class="btn btn-danger btn-sm" data-i18n="btnDisableMasterPass">🔓 Disable App Lock</button>
+              <button type="button" id="btnDisableMasterPassword" class="btn btn-danger btn-sm" data-i18n="btnDisableMasterPass">Disable App Lock</button>
             </div>
           </div>
         </div>
@@ -972,7 +988,7 @@
               <label for="bundleExportPassConfirm" data-i18n="lblConfirmPassphrase">Confirm Passphrase</label>
               <input type="password" id="bundleExportPassConfirm" autocomplete="new-password">
             </div>
-            <button type="button" id="btnExportBundle" class="btn btn-primary btn-sm" data-i18n="btnExportBundle">📦 Export .jozmoz Bundle</button>
+            <button type="button" id="btnExportBundle" class="btn btn-primary btn-sm" data-i18n="btnExportBundle">Export .jozmoz Bundle</button>
           </div>
 
           <div class="form-section col-half">
@@ -992,7 +1008,7 @@
                 <input type="file" id="bundleFileInput" accept=".jozmoz" hidden>
               </label>
             </div>
-            <button type="button" id="btnImportBundle" class="btn btn-primary btn-sm" data-i18n="btnImportBundle">📥 Choose &amp; Import .jozmoz Bundle</button>
+            <button type="button" id="btnImportBundle" class="btn btn-primary btn-sm" data-i18n="btnImportBundle">Choose &amp; Import .jozmoz Bundle</button>
             <div id="bundleStatusMsg" class="hint" hidden></div>
           </div>
         </div>
@@ -1006,7 +1022,7 @@
             <div class="quick-action-group">
               <input type="search" id="auditFilterInput" class="search search-sm" style="padding-inline-start:12px;" data-i18n="auditFilterPlaceholder" placeholder="Filter events or profiles...">
               <button type="button" id="btnRefreshAuditLog" class="btn btn-secondary btn-xs" data-i18n="btnRefresh">↻ Refresh</button>
-              <button type="button" id="btnClearAuditLog" class="btn btn-danger btn-xs" data-i18n="btnClearLog">🗑 Clear Log</button>
+              <button type="button" id="btnClearAuditLog" class="btn btn-danger btn-xs" data-i18n="btnClearLog">Clear Log</button>
             </div>
           </div>
           <div class="proxy-table-container">
@@ -1024,7 +1040,7 @@
               </table>
             </div>
             <div id="auditLogEmpty" class="proxy-empty-state" hidden>
-              <div class="empty-icon" aria-hidden="true">📜</div>
+              <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 6v6l4 2"/></svg>
               <h3 data-i18n="auditEmptyTitle">No audit events recorded yet</h3>
             </div>
           </div>
@@ -1036,7 +1052,7 @@
         <div class="form-section">
           <div class="section-head">
             <div class="section-title" data-i18n="apiTitle">Optional Local Loopback Automation API</div>
-            <span class="badge-zero" data-i18n="apiLoopbackBadge">🔒 Strictly 127.0.0.1 Only</span>
+            <span class="badge-zero" data-i18n="apiLoopbackBadge">Strictly 127.0.0.1 Only</span>
           </div>
           <p class="hint" data-i18n="apiDesc">Allow local scripts, Playwright/Puppeteer, or automation tools on this machine to list, launch, and stop profiles over HTTP using Bearer Token authentication.</p>
 
@@ -1055,14 +1071,14 @@
               <div class="ext-add-row">
                 <input type="password" id="apiTokenInput" dir="ltr" readonly>
                 <button type="button" id="btnToggleApiToken" class="btn btn-secondary btn-sm" title="Show/Hide Token">👁</button>
-                <button type="button" id="btnCopyApiToken" class="btn btn-secondary btn-sm" data-i18n="btnCopy">📋 Copy</button>
+                <button type="button" id="btnCopyApiToken" class="btn btn-secondary btn-sm" data-i18n="btnCopy">Copy</button>
                 <button type="button" id="btnRotateApiToken" class="btn btn-secondary btn-sm" data-i18n="btnRotateToken">↻ Rotate</button>
               </div>
             </div>
           </div>
 
           <div class="proxy-bulk-actions">
-            <button type="button" id="btnSaveApiSettings" class="btn btn-primary btn-sm" data-i18n="btnSaveApi">💾 Save API Settings</button>
+            <button type="button" id="btnSaveApiSettings" class="btn btn-primary btn-sm" data-i18n="btnSaveApi">Save API Settings</button>
           </div>
 
           <div class="api-docs-box" dir="ltr">
@@ -1087,7 +1103,7 @@ Header: Authorization: Bearer &lt;token&gt;</pre>
   <div class="modal modal-xl" role="dialog" aria-modal="true" aria-labelledby="proxyManagerTitle">
     <div class="modal-head">
       <div class="modal-head-title">
-        <div class="modal-icon-badge" aria-hidden="true">🌐</div>
+        <div class="modal-icon-badge" aria-hidden="true"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM2 12h20M12 2c-5 5-5 15 0 20 5-5 5-15 0-20Z"/></svg></div>
         <div>
           <h2 id="proxyManagerTitle" data-i18n="proxyManagerTitle">Proxy Manager &amp; Speed Test</h2>
           <div class="modal-subtitle">
@@ -1097,7 +1113,7 @@ Header: Authorization: Bearer &lt;token&gt;</pre>
           </div>
         </div>
       </div>
-      <button type="button" id="proxyManagerClose" class="icon-btn" title="Close" aria-label="Close">✕</button>
+      <button type="button" id="proxyManagerClose" class="icon-btn" title="Close" aria-label="Close"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
     </div>
 
     <div class="modal-body-scroll proxy-manager-body">
@@ -1184,7 +1200,7 @@ Header: Authorization: Bearer &lt;token&gt;</pre>
         </div>
 
         <div id="proxyEmptyState" class="proxy-empty-state" hidden>
-          <div class="empty-icon" aria-hidden="true">🌐</div>
+          <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM2 12h20M12 2c-5 5-5 15 0 20 5-5 5-15 0-20Z"/></svg>
           <h3 data-i18n="proxyEmptyTitle">No Proxies Added Yet</h3>
           <p data-i18n="proxyEmptyDesc">Click "Add Proxies" to paste your proxy list in bulk. You can test latency, detect countries &amp; ISPs, and bulk-assign them to browser profiles.</p>
           <button type="button" id="btnEmptyAddProxies" class="btn btn-primary btn-sm" data-i18n="btnAddProxies">＋ Add Proxies</button>
@@ -1193,7 +1209,7 @@ Header: Authorization: Bearer &lt;token&gt;</pre>
     </div>
 
     <div class="modal-actions proxy-modal-footer">
-      <button type="button" id="btnClearAllProxies" class="btn btn-danger btn-sm" style="margin-inline-end: auto;" data-i18n="btnClearAll">🗑 Clear All</button>
+      <button type="button" id="btnClearAllProxies" class="btn btn-danger btn-sm" style="margin-inline-end: auto;" data-i18n="btnClearAll">Clear All</button>
       <span id="proxyBulkAssignHint" class="hint" style="margin-inline-end: 8px;"></span>
       <button type="button" id="btnCloseProxyManager" class="btn btn-ghost" data-i18n="close">Close</button>
     </div>
@@ -1205,7 +1221,7 @@ Header: Authorization: Bearer &lt;token&gt;</pre>
   <div class="modal modal-sm" role="dialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmMessage">
     <div class="modal-head">
       <h2 id="confirmTitle" data-i18n="confirm">Confirm Action</h2>
-      <button type="button" id="confirmModalClose" class="icon-btn" title="Close" aria-label="Close">✕</button>
+      <button type="button" id="confirmModalClose" class="icon-btn" title="Close" aria-label="Close"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
     </div>
     <p id="confirmMessage" class="confirm-message"></p>
     <div class="modal-actions">
@@ -1216,6 +1232,7 @@ Header: Authorization: Bearer &lt;token&gt;</pre>
 </div>
 
 <div id="toastContainer" class="toasts" aria-live="polite" aria-atomic="false"></div>
+</div>
 
 <script src="renderer.js" defer></script>
 </body>

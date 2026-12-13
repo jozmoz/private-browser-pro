@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="{{lang}}" dir="{{dir}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; script-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>{{name}} · jozmoz</title>
+  <link rel="icon" href="icon.ico">
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="newtab.css">
+  <script src="stealth.js"></script>
+  <script src="newtab.js" defer></script>
+</head>
+<body data-tz="{{zone}}" data-mode="{{mode}}">
+  <header>
+    <button id="toggle" type="button" aria-controls="rail" aria-expanded="true"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4h16q2 0 2 2v12q0 2-2 2H4q-2 0-2-2V6q0-2 2-2ZM9 4v16"/></svg></button>
+    <span class="brand" dir="ltr"><img src="icon.ico" alt="" width="28" height="28">jozmoz</span>
+    <details id="profile">
+      <summary><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2 3.5 5.5V11q0 7 8.5 11 8.5-4 8.5-11V5.5ZM8 12l3 3 5-6"/></svg><bdi>{{name}}</bdi><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></summary>
+      <section>
+        <h2 data-label="details">Profile details</h2>
+        <dl>
+          <dt data-label="session">Storage</dt><dd id="mode"></dd>
+          <dt data-label="platform">Operating system</dt><dd dir="ltr">{{os}} · {{platform}}</dd>
+          <dt data-label="memory">CPU cores and memory</dt><dd dir="ltr">{{cores}} · {{memory}} GB</dd>
+          <dt data-label="gpu">Graphics</dt><dd dir="ltr">{{gpu}}</dd>
+          <dt data-label="timezone">Local time and zone</dt><dd id="specClock"></dd>
+        </dl>
+      </section>
+    </details>
+  </header>
+  <aside id="rail" hidden>
+    <div class="rail-title">
+      <h2 data-label="tabs">Open tabs</h2><span id="count"></span>
+      <button id="create" type="button"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+    </div>
+    <div id="tabList"></div>
+    <button id="names" hidden type="button" data-label="names">Allow tab titles</button>
+    <p id="error" role="status"></p>
+  </aside>
+  <main>
+    <div class="home">
+      <time id="clock" dir="ltr"></time>
+      <div id="date"></div>
+      <form id="searchForm" role="search">
+        <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-2 5 6 6"/></svg>
+        <input type="text" id="searchInp" dir="auto" inputmode="search" autofocus autocomplete="off" spellcheck="false" maxlength="8192">
+        <button id="go" type="submit"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+      </form>
+      <nav dir="ltr">
+        <a href="https://www.google.com" rel="noreferrer noopener"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-2 5 6 6"/></svg><span>Google</span></a>
+        <a href="https://accounts.google.com" rel="noreferrer noopener"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 10h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1ZM7 10V7a5 5 0 0 1 10 0v3M12 14v3"/></svg><span>Google Sign-In</span></a>
+        <a href="https://mail.google.com" rel="noreferrer noopener"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18v14H3ZM3 6l9 7 9-7"/></svg><span>Gmail</span></a>
+        <a href="https://youtube.com" rel="noreferrer noopener"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 4q0-1 1-.5l13 8q1 .5 0 1l-13 8q-1 .5-1-.5Z"/></svg><span>YouTube</span></a>
+        <a href="https://web.telegram.org" rel="noreferrer noopener"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 10 22 2l-8 20-3-9ZM11 13 22 2"/></svg><span>Telegram Web</span></a>
+        <a href="https://chatgpt.com" rel="noreferrer noopener"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 1-13 8l-6 2 2-6a9 9 0 1 1 17-4Z"/></svg><span>ChatGPT</span></a>
+        <a href="https://github.com" rel="noreferrer noopener"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg><span>GitHub</span></a>
+      </nav>
+    </div>
+  </main>
+  <template id="tabRow">
+    <div class="row">
+      <button type="button" class="switch"><span class="number"></span><bdi></bdi></button>
+      <button type="button" class="pin"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="m14 3 7 7-4 1-4 5v4l-9-9h4l5-4ZM3 21l6-6"/></svg></button>
+      <button type="button" class="close"><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
+    </div>
+  </template>
+</body>
+</html>

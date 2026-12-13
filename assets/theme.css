@@ -1,0 +1,61 @@
+/* Shared by the Electron workspace and the extension's new tab. */
+:root {
+  color-scheme: dark;
+  --bg: #101619;
+  --bg-soft: #131d20;
+  --bg-raised: #233135;
+  --card: #192327;
+  --card-hover: #1c292d;
+  --card-border: #ffffff17;
+  --card-border-hover: #b3edd538;
+  --text: #eff6f6;
+  --text-muted: #afc0c4;
+  --text-faint: #98aaae;
+  --primary: #9ae5cf;
+  --primary-hover: #b1efde;
+  --primary-soft: #91e3cd1a;
+  --primary-glow: #91e3cd33;
+  --on-primary: #0d3029;
+  --input-bg: #10191c;
+  --input-border: #ffffff2b;
+  --input-focus: var(--primary);
+  --success: #6ddbb5;
+  --success-soft: #6ddbb51a;
+  --danger: #ff9398;
+  --danger-hover: #ffb1b5;
+  --danger-soft: #ff939819;
+  --warning: #efc079;
+  --warning-soft: #efc07919;
+  --shadow: 0 14px 42px #03080852;
+  --shadow-sm: 0 3px 8px #060e101c;
+  --shadow-glow: 0 4px 18px #06151536;
+  --radius-lg: 18px;
+  --radius: 14px;
+  --radius-sm: 10px;
+  --radius-xs: 8px;
+  --transition: background-color .16s ease, color .16s ease, border-color .16s ease, box-shadow .16s ease, transform .16s ease;
+  --font: "Segoe UI Variable Text", "Segoe UI", Tahoma, sans-serif;
+}
+:root[lang="fa"] { --font: "Vazirmatn", "Segoe UI", Tahoma, sans-serif; }
+.glyph {
+  display: inline-block;
+  vertical-align: middle;
+  width: 17px;
+  height: 17px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

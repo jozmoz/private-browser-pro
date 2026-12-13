@@ -116,11 +116,11 @@
   var I18N = {
     en: {
       appTitle: 'jozmoz',
-      appSubtitle: 'Multi-Profile Anti-Detect Engine • Isolated Identities & Zero-Leak Privacy',
-      langToggle: '🌐 فارسی',
+      appSubtitle: 'Browser profile manager',
+      langToggle: 'فارسی',
       browserEngine: 'Engine:',
       execMode: 'Isolation:',
-      execZeroData: '🔒 Per-Profile Sandboxed',
+      execZeroData: 'Per-Profile Sandboxed',
       runningCount: 'Active:',
       securityCenterBtn: 'Security Center',
       btnLockNow: 'Lock',
@@ -129,9 +129,12 @@
       wipeAllBtn: 'Clean All Sessions',
       dataFolderBtn: 'Data Folder',
       contactAdminBtn: 'Contact Admin',
-      contactAdminLink: '💬 Support & Admin: @jozm0z',
+      contactAdminLink: 'Support & Admin: @jozm0z',
       downloadChromiumBtn: 'Download Browser Engine',
-      searchPlaceholder: 'Search profile name, group, tags, proxy, or GPU...',
+      profilesTitle: 'Profiles',
+      findProfile: 'Find a profile',
+      profileDetails: 'Details',
+      searchPlaceholder: 'Search profiles, groups, tags, proxies or GPUs…',
       sidebarQuickFilters: 'Quick Views',
       allProfiles: 'All Profiles',
       pinnedProfiles: 'Pinned / Favorites',
@@ -148,10 +151,10 @@
       clearSelection: 'Clear',
       bulkLaunch: 'Launch',
       bulkStop: 'Stop',
-      bulkAssignProxyOpt: '🌐 Assign Proxy…',
+      bulkAssignProxyOpt: 'Assign Proxy…',
       bulkProxyRoundRobin: '↻ Round-Robin (Alive Proxies)',
       bulkProxyClear: '✕ Clear Proxy',
-      bulkSetStatusOpt: '🏷️ Set Status…',
+      bulkSetStatusOpt: 'Set Status…',
       bulkGroupPlaceholder: 'Group name...',
       bulkSetGroupBtn: 'Set Group',
       bulkDelete: 'Delete',
@@ -174,7 +177,7 @@
       editTitle: 'Edit Profile',
       saveCreate: 'Create Profile',
       saveEdit: 'Save Changes',
-      deleteProfileBtn: '🗑 Delete Profile',
+      deleteProfileBtn: 'Delete Profile',
       neverLaunched: 'Never launched',
       lastLaunched: 'Last launched',
       deleteTitle: 'Delete Profile',
@@ -186,7 +189,7 @@
       wipeAllTitle: 'Wipe All Sessions and Data',
       wipeAllMsg: 'Are you sure? All running browsers will stop and all cache, cookies, and session folders will be purged.',
       activeBadge: '● Active',
-      launchBtn: 'Launch Profile',
+      launchBtn: 'Launch',
       stopBtn: 'Stop Browser',
       launching: 'Launching…',
       stopping: 'Stopping…',
@@ -198,8 +201,8 @@
       cleanCacheShort: 'Clean Cache',
       clearDataShort: 'Clear Data',
       btnClearProfileData: 'Clear All Data',
-      persistentChip: '💾 Persistent',
-      ephemeralChip: '⚡ Ephemeral',
+      persistentChip: 'Persistent',
+      ephemeralChip: 'Ephemeral',
       engineReady: 'Engine Ready',
       engineNotFound: 'Engine Needed',
       noBrowserBanner: 'Dedicated jozmoz browser engine is required. Please download or configure it to launch profiles.',
@@ -217,7 +220,7 @@
       lblStartupUrls: 'Startup Tabs & URLs',
       btnAddStartupUrl: '＋ Add Tab URL',
       hintStartupUrl: 'If left empty, the secure private start page will open. Add multiple URLs to launch several tabs at once.',
-      lblSaveData: '💾 Persistent Storage (History, cookies, and logins remain saved)',
+      lblSaveData: 'Persistent Storage (History, cookies, and logins remain saved)',
       hintSaveData: 'When enabled, accounts and cookies persist across sessions. When unchecked, session is 100% ephemeral and destroyed on close.',
       lblDiskUsage: 'Disk Storage:',
       btnSafeCleanCache: 'Safe Cache Clean (Keep Logins)',
@@ -228,10 +231,10 @@
       lblOptional: '(Optional)',
       placeholderNotes: 'Account notes, recovery email, credentials reminder...',
       secFingerprint: '2. Digital Identity & Anti-Detect Fingerprint',
-      btnAutoDetectIp: '⚡ Auto-Detect with IP',
-      btnSmartRandomize: '🎲 Smart Randomize',
-      btnGoogleSafePersona: '✨ Google & Gmail Safe',
-      btnWhoerVpnSafe: '🛡️ Whoer & VPN 100%',
+      btnAutoDetectIp: 'Auto-Detect with IP',
+      btnSmartRandomize: 'Smart Randomize',
+      btnGoogleSafePersona: 'Google & Gmail Safe',
+      btnWhoerVpnSafe: 'Whoer & VPN 100%',
       osNoticeTitle: 'OS & Network Consistency Notice:',
       osNoticeDesc: 'Font metrics and network latency depend on host OS fonts and physical proxy/VPN distance. For highest trust on Windows hosts, match the profile OS to Windows or run on a native environment.',
       lblOs: 'Operating System',
@@ -241,12 +244,12 @@
       lblGpu: 'Graphics Card & WebGL Renderer',
       lblCores: 'CPU Cores',
       lblMemory: 'Device Memory (RAM)',
-      chkCaptchaSafe: '🛡️ Cloudflare Turnstile & Captcha Safe Compatibility',
+      chkCaptchaSafe: 'Cloudflare Turnstile & Captcha Safe Compatibility',
       chkCanvasNoise: 'Canvas Noise Protection',
       chkAudioNoise: 'AudioContext Noise Protection',
       chkWebglNoise: 'WebGL Buffer Emulation',
       chkWebrtcProtection: 'WebRTC IP Leak Protection',
-      chkDnsProtection: '🔒 DNS Leak Protection & Secure DoH',
+      chkDnsProtection: 'DNS Leak Protection & Secure DoH',
       secProxy: '3. Proxy Settings (Optional)',
       chkProxyEnabled: 'Use dedicated proxy for this browser',
       lblProxyType: 'Proxy Type',
@@ -259,9 +262,9 @@
       placeholderBulkProxyName: 'Optional proxy name / prefix (e.g. USA AWS)',
       proxyUnnamed: 'Unnamed',
       proxyRenamed: 'Proxy name updated.',
-      btnTestProxy: '⚡ Test Proxy Connection',
+      btnTestProxy: 'Test Proxy Connection',
       secExtensions: '4. Custom Unpacked Extensions',
-      btnBrowseExtFolder: '📁 Browse Folder',
+      btnBrowseExtFolder: 'Browse Folder',
       hintExtensions: 'Load unpacked Chromium MV3/MV2 extension folders specifically for this profile (loaded alongside jozmoz anti-detect stealth engine).',
       placeholderExtPath: 'C:\\path\\to\\unpacked-extension',
       btnAddExt: '＋ Add',
@@ -286,10 +289,10 @@
       menuDelete: 'Delete Profile',
       proxyManagerBtn: 'Proxy Manager',
       proxyManagerTitle: 'Proxy Manager & Speed Test',
-      btnTestAllProxies: '⚡ Test All',
-      btnSortProxiesByPing: '📶 Sort by Ping',
+      btnTestAllProxies: 'Test All',
+      btnSortProxiesByPing: 'Sort by Ping',
       btnAddProxies: '＋ Add Proxies',
-      btnClearDead: '🧹 Remove Dead',
+      btnClearDead: 'Remove Dead',
       btnRoundRobinAssign: '↻ Assign Alive to Selected',
       proxyFilterPlaceholder: 'Filter IP, host, country, ISP...',
       bulkImportTitle: 'Bulk Import Proxies',
@@ -304,9 +307,9 @@
       thActions: 'Actions',
       proxyEmptyTitle: 'No Proxies Added Yet',
       proxyEmptyDesc: 'Click "Add Proxies" to paste your proxy list in bulk. You can test latency, detect countries & ISPs, and bulk-assign them to browser profiles.',
-      btnClearAll: '🗑 Clear All',
+      btnClearAll: 'Clear All',
       lblSelectFromManager: 'Select Saved Proxy:',
-      btnManageProxies: '⚡ Open Proxy Manager',
+      btnManageProxies: 'Open Proxy Manager',
       optCustomProxy: '-- Manual Configuration --',
       testingProgress: 'Testing {current} of {total} proxies...',
       testCompleted: 'Batch test completed: {alive} alive, {dead} dead.',
@@ -327,38 +330,41 @@
       optCookieAuto: 'Auto-Detect (JSON / Netscape)',
       btnLoadCookieFile: 'Load from File (.json / .txt)',
       lblCookiePaste: 'Paste Cookies',
-      btnDoImportCookies: '🍪 Import Cookies to Profile',
+      btnDoImportCookies: 'Import Cookies to Profile',
       lblCookieExportFormat: 'Export Format',
       btnFetchCookies: '↻ Read Profile Cookies',
       lblCookieOutput: 'Exported Output',
-      btnCopy: '📋 Copy',
-      btnDownloadFile: '⬇ Save File',
-      lockScreenTitle: 'jozmoz Workspace Locked',
-      lockScreenDesc: 'Enter your Master Password to decrypt and access your browser profiles.',
+      btnCopy: 'Copy',
+      btnDownloadFile: 'Save File',
+      lockScreenTitle: 'Workspace locked',
+      lockScreenDesc: 'Enter your master password to access your profiles.',
+      retryVaultStatus: 'Try again',
+      showMasterPassword: 'Show',
+      hideMasterPassword: 'Hide',
       lblMasterPassword: 'Master Password',
       placeholderMasterPass: 'Enter Master Password',
-      btnUnlockApp: '🔓 Unlock Workspace',
+      btnUnlockApp: 'Unlock workspace',
       lockNotConfigured: 'App Lock: Off',
-      lockEnabledPill: '🔒 App Lock: On',
+      lockEnabledPill: 'App Lock: On',
       apiDisabledShort: 'Local API: Off',
-      apiEnabledShort: '⚡ Local API: :{port}',
+      apiEnabledShort: 'Local API: :{port}',
       securityCenterTitle: 'Security Center & Automation',
-      securityCenterSubtitle: 'App Lock • Encrypted .jozmoz Bundles • Audit Log • Local Loopback API',
-      secTabLock: 'Master Password Lock',
-      secTabBundle: 'Encrypted .jozmoz Bundle',
-      secTabAudit: 'Activity Audit Log',
-      secTabApi: 'Loopback Automation API',
-      secLockHeading: 'Master Password App Lock',
-      secLockDesc: 'Protect your multi-profile workspace with a Master Password. When locked, profiles, proxies, and launch controls cannot be accessed without unlocking.',
-      btnLockWorkspaceNow: 'Lock Workspace Now',
-      secSetPassTitle: 'Set / Change Master Password',
+      securityCenterSubtitle: 'Manage workspace access, backups and local automation.',
+      secTabLock: 'App lock',
+      secTabBundle: 'Encrypted bundles',
+      secTabAudit: 'Activity log',
+      secTabApi: 'Local API',
+      secLockHeading: 'Workspace access',
+      secLockDesc: 'Require a master password to view profiles, manage proxies or launch a browser.',
+      btnLockWorkspaceNow: 'Lock now',
+      secSetPassTitle: 'Set a master password',
       lblCurrentPassword: 'Current Password',
       lblNewPassword: 'New Master Password',
       lblConfirmPassword: 'Confirm Master Password',
-      btnSaveMasterPass: '🔐 Save Master Password',
+      btnSaveMasterPass: 'Save Master Password',
       secDisablePassTitle: 'Disable App Lock',
       secDisablePassDesc: 'Enter your current Master Password to remove the workspace lock.',
-      btnDisableMasterPass: '🔓 Disable App Lock',
+      btnDisableMasterPass: 'Disable App Lock',
       bundleExportTitle: 'Export Encrypted .jozmoz Bundle',
       bundleExportDesc: 'Package selected or all profiles (and optional saved proxies) into an AES-256 encrypted .jozmoz archive.',
       lblBundleScope: 'Profiles to Export',
@@ -367,37 +373,37 @@
       chkIncludeProxies: 'Include saved proxies in encrypted bundle',
       lblBundlePassphrase: 'Passphrase',
       lblConfirmPassphrase: 'Confirm Passphrase',
-      btnExportBundle: '📦 Export .jozmoz Bundle',
+      btnExportBundle: 'Export .jozmoz Bundle',
       bundleImportTitle: 'Import Encrypted .jozmoz Bundle',
       bundleImportDesc: 'Restore profiles, identities, and proxies from an encrypted .jozmoz bundle file.',
       chkBundleMerge: 'Merge with existing profiles (uncheck to replace)',
       btnChooseBundleFile: 'Optional: Pick .jozmoz File (or use Native Dialog below)',
-      btnImportBundle: '📥 Choose & Import .jozmoz Bundle',
+      btnImportBundle: 'Choose & Import .jozmoz Bundle',
       auditLogTitle: 'Security & Activity Audit Log',
       auditFilterPlaceholder: 'Filter events or profiles...',
-      btnClearLog: '🗑 Clear Log',
+      btnClearLog: 'Clear Log',
       thTime: 'Time',
       thEvent: 'Event',
       thProfile: 'Profile',
       thDetails: 'Details',
       auditEmptyTitle: 'No audit events recorded yet',
       apiTitle: 'Optional Local Loopback Automation API',
-      apiLoopbackBadge: '🔒 Strictly 127.0.0.1 Only',
+      apiLoopbackBadge: 'Strictly 127.0.0.1 Only',
       apiDesc: 'Allow local scripts, Playwright/Puppeteer, or automation tools on this machine to list, launch, and stop profiles over HTTP using Bearer Token authentication.',
       chkApiEnabled: 'Enable Local Automation HTTP Server (127.0.0.1)',
       lblApiPort: 'Port (1024–65535)',
       lblApiToken: 'Bearer Token',
       btnRotateToken: '↻ Rotate',
-      btnSaveApi: '💾 Save API Settings',
+      btnSaveApi: 'Save API Settings',
       apiQuickRef: 'Quick Endpoint Reference'
     },
     fa: {
       appTitle: 'jozmoz',
-      appSubtitle: 'مرورگر چندپروفایلی ضدتشخیص • هویت ایزوله و حریم خصوصی کامل',
-      langToggle: '🌐 English',
+      appSubtitle: 'مدیریت پروفایل‌های مرورگر',
+      langToggle: 'English',
       browserEngine: 'موتور:',
       execMode: 'ایزولاسیون:',
-      execZeroData: '🔒 سندباکس اختصاصی هر پروفایل',
+      execZeroData: 'سندباکس اختصاصی هر پروفایل',
       runningCount: 'در حال اجرا:',
       securityCenterBtn: 'مرکز امنیت',
       btnLockNow: 'قفل',
@@ -406,8 +412,11 @@
       wipeAllBtn: 'پاک‌سازی همه نشست‌ها',
       dataFolderBtn: 'پوشه داده‌ها',
       contactAdminBtn: 'ارتباط با ادمین',
-      contactAdminLink: '💬 پشتیبانی و ارتباط با ادمین: jozm0z@',
+      contactAdminLink: 'پشتیبانی و ارتباط با ادمین: jozm0z@',
       downloadChromiumBtn: 'دانلود موتور مرورگر',
+      profilesTitle: 'پروفایل‌ها',
+      findProfile: 'یافتن پروفایل',
+      profileDetails: 'جزئیات',
       searchPlaceholder: 'جست‌وجو در نام پروفایل، گروه، تگ‌ها، پروکسی یا گرافیک…',
       sidebarQuickFilters: 'نمایش سریع',
       allProfiles: 'همه پروفایل‌ها',
@@ -425,10 +434,10 @@
       clearSelection: 'لغو انتخاب',
       bulkLaunch: 'اجرای گروهی',
       bulkStop: 'توقف گروهی',
-      bulkAssignProxyOpt: '🌐 تخصیص پروکسی…',
+      bulkAssignProxyOpt: 'تخصیص پروکسی…',
       bulkProxyRoundRobin: '↻ چرخشی (پروکسی‌های فعال)',
       bulkProxyClear: '✕ حذف پروکسی',
-      bulkSetStatusOpt: '🏷️ تغییر وضعیت…',
+      bulkSetStatusOpt: 'تغییر وضعیت…',
       bulkGroupPlaceholder: 'نام گروه...',
       bulkSetGroupBtn: 'ثبت گروه',
       bulkDelete: 'حذف گروهی',
@@ -451,7 +460,7 @@
       editTitle: 'ویرایش مرورگر',
       saveCreate: 'ساخت مرورگر',
       saveEdit: 'ذخیره تغییرات',
-      deleteProfileBtn: '🗑 حذف این مرورگر',
+      deleteProfileBtn: 'حذف این مرورگر',
       neverLaunched: 'هرگز اجرا نشده',
       lastLaunched: 'آخرین اجرا',
       deleteTitle: 'حذف مرورگر',
@@ -463,7 +472,7 @@
       wipeAllTitle: 'پاک‌سازی کامل همه نشست‌ها و داده‌ها',
       wipeAllMsg: 'آیا اطمینان دارید؟ تمامی مرورگرهای در حال اجرا متوقف شده و کلیه پوشه‌های نشست به طور قطعی منهدم خواهند شد.',
       activeBadge: '● فعال',
-      launchBtn: 'اجرای مرورگر',
+      launchBtn: 'اجرا',
       stopBtn: 'توقف مرورگر',
       launching: 'در حال آماده‌سازی…',
       stopping: 'در حال توقف…',
@@ -475,8 +484,8 @@
       cleanCacheShort: 'پاک‌سازی کش',
       clearDataShort: 'پاک کردن دیتا',
       btnClearProfileData: 'پاک کردن کل دیتا',
-      persistentChip: '💾 داده پایدار',
-      ephemeralChip: '⚡ یک‌بار مصرف',
+      persistentChip: 'داده پایدار',
+      ephemeralChip: 'یک‌بار مصرف',
       engineReady: 'موتور آماده است',
       engineNotFound: 'نیازمند دانلود موتور',
       noBrowserBanner: 'استفاده از پروفایل‌ها نیازمند موتور اختصاصی jozmoz است. لطفاً موتور مرورگر را دانلود یا تنظیم نمایید.',
@@ -494,7 +503,7 @@
       lblStartupUrls: 'تب‌ها و آدرس‌های شروع',
       btnAddStartupUrl: '＋ افزودن تب جدید',
       hintStartupUrl: 'در صورت خالی بودن، صفحه شروع امن و اختصاصی باز می‌شود. می‌توانید چند آدرس برای باز شدن هم‌زمان چند تب اضافه کنید.',
-      lblSaveData: '💾 ذخیره‌سازی دائمی تاریخچه، کوکی‌ها و لاگین‌های مرورگر (Persistent Data)',
+      lblSaveData: 'ذخیره‌سازی دائمی تاریخچه، کوکی‌ها و لاگین‌های مرورگر (Persistent Data)',
       hintSaveData: 'در صورت فعال بودن، حساب‌ها، تاریخچه و کوکی‌ها بعد از بستن مرورگر ذخیره می‌مانند. اگر خاموش باشد، مرورگر یک‌بار مصرف خواهد بود.',
       lblDiskUsage: 'فضای دیسک:',
       btnSafeCleanCache: 'پاک‌سازی امن کش (حفظ لاگین‌ها)',
@@ -505,10 +514,10 @@
       lblOptional: '(اختیاری)',
       placeholderNotes: 'یادداشت‌های اختصاصی، ایمیل بازیابی، نکات اکانت...',
       secFingerprint: '۲. هویت دیجیتال و اثر انگشت (Anti-Detect Fingerprint)',
-      btnAutoDetectIp: '⚡ تنظیم خودکار با آی‌پی',
-      btnSmartRandomize: '🎲 تولید هویت هوشمند',
-      btnGoogleSafePersona: '✨ پرسونای امن گوگل/جیمیل',
-      btnWhoerVpnSafe: '🛡️ Whoer و VPN ۱۰۰٪',
+      btnAutoDetectIp: 'تنظیم خودکار با آی‌پی',
+      btnSmartRandomize: 'تولید هویت هوشمند',
+      btnGoogleSafePersona: 'پرسونای امن گوگل/جیمیل',
+      btnWhoerVpnSafe: 'Whoer و VPN ۱۰۰٪',
       osNoticeTitle: 'هشدار سازگاری سیستم‌عامل و شبکه:',
       osNoticeDesc: 'متریک فونت‌ها به فونت‌های سیستم‌عامل میزبان و تأخیر شبکه به فاصله فیزیکی پروکسی/VPN وابسته است. برای بالاترین اعتماد روی ویندوز، سیستم‌عامل پروفایل را روی ویندوز بگذارید یا در محیط بومی اجرا کنید.',
       lblOs: 'سیستم‌عامل فرضی',
@@ -518,12 +527,12 @@
       lblGpu: 'کارت گرافیک و WebGL (Renderer)',
       lblCores: 'تعداد هسته‌های پردازنده (CPU Cores)',
       lblMemory: 'میزان حافظه رم (RAM)',
-      chkCaptchaSafe: '🛡️ سازگاری کامل با کلودفلر و حل تضمینی کپچا (Cloudflare Turnstile & Captcha Safe)',
+      chkCaptchaSafe: 'سازگاری کامل با کلودفلر و حل تضمینی کپچا (Cloudflare Turnstile & Captcha Safe)',
       chkCanvasNoise: 'محافظت از بوم (Canvas Noise Protection)',
       chkAudioNoise: 'محافظت از اثرانگشت صوتی (AudioContext Noise)',
       chkWebglNoise: 'شبیه‌سازی بافر WebGL',
       chkWebrtcProtection: 'جلوگیری از افشای IP در WebRTC',
-      chkDnsProtection: '🔒 جلوگیری قطعی از نشت DNS (DNS Leak Protection & Secure DoH)',
+      chkDnsProtection: 'جلوگیری قطعی از نشت DNS (DNS Leak Protection & Secure DoH)',
       secProxy: '۳. تنظیمات پروکسی (اختیاری)',
       chkProxyEnabled: 'استفاده از پروکسی اختصاصی برای این مرورگر',
       lblProxyType: 'نوع پروکسی',
@@ -536,9 +545,9 @@
       placeholderBulkProxyName: 'نام دلخواه پروکسی / پیشوند (اختیاری، مثلاً USA AWS)',
       proxyUnnamed: 'بدون نام',
       proxyRenamed: 'نام پروکسی ذخیره شد.',
-      btnTestProxy: '⚡ تست زنده پینگ و اتصال پروکسی',
+      btnTestProxy: 'تست زنده پینگ و اتصال پروکسی',
       secExtensions: '۴. افزونه‌های اختصاصی (Unpacked Extensions)',
-      btnBrowseExtFolder: '📁 انتخاب پوشه',
+      btnBrowseExtFolder: 'انتخاب پوشه',
       hintExtensions: 'پوشه افزونه‌های اکسترکت‌شده (MV3/MV2) را مخصوص همین پروفایل اضافه کنید تا همراه موتور ضدتشخیص jozmoz بارگذاری شوند.',
       placeholderExtPath: 'C:\\path\\to\\unpacked-extension',
       btnAddExt: '＋ افزودن',
@@ -563,10 +572,10 @@
       menuDelete: 'حذف این مرورگر',
       proxyManagerBtn: 'مدیریت پروکسی',
       proxyManagerTitle: 'مدیریت و تست سرعت پروکسی‌ها',
-      btnTestAllProxies: '⚡ تست همگانی',
-      btnSortProxiesByPing: '📶 مرتب‌سازی بر اساس کمترین پینگ',
+      btnTestAllProxies: 'تست همگانی',
+      btnSortProxiesByPing: 'مرتب‌سازی بر اساس کمترین پینگ',
       btnAddProxies: '＋ افزودن پروکسی‌ها',
-      btnClearDead: '🧹 پاک‌سازی غیرفعال‌ها',
+      btnClearDead: 'پاک‌سازی غیرفعال‌ها',
       btnRoundRobinAssign: '↻ تخصیص چرخشی به انتخاب‌شده‌ها',
       proxyFilterPlaceholder: 'فیلتر آی‌پی، هاست، کشور، ISP…',
       bulkImportTitle: 'افزودن دسته‌جمعی پروکسی‌ها',
@@ -581,9 +590,9 @@
       thActions: 'عملیات',
       proxyEmptyTitle: 'هنوز هیچ پروکسی افزوده‌ای ثبت نشده است',
       proxyEmptyDesc: 'روی «افزودن پروکسی‌ها» کلیک کنید و لیست خود را به صورت دسته‌جمعی وارد نمایید تا تست سرعت، کشور و ISP انجام شود.',
-      btnClearAll: '🗑 حذف همه پروکسی‌ها',
+      btnClearAll: 'حذف همه پروکسی‌ها',
       lblSelectFromManager: 'انتخاب از پروکسی‌های ذخیره‌شده:',
-      btnManageProxies: '⚡ باز کردن مدیریت پروکسی',
+      btnManageProxies: 'باز کردن مدیریت پروکسی',
       optCustomProxy: '-- تنظیم دستی مشخصات --',
       testingProgress: 'در حال تست {current} از {total} پروکسی…',
       testCompleted: 'تست همگانی به پایان رسید: {alive} فعال، {dead} ناموفق.',
@@ -604,38 +613,41 @@
       optCookieAuto: 'تشخیص خودکار (JSON / Netscape)',
       btnLoadCookieFile: 'انتخاب از فایل (.json / .txt)',
       lblCookiePaste: 'متن کوکی‌ها را جایگذاری کنید',
-      btnDoImportCookies: '🍪 ورود کوکی‌ها به پروفایل',
+      btnDoImportCookies: 'ورود کوکی‌ها به پروفایل',
       lblCookieExportFormat: 'فرمت خروجی',
       btnFetchCookies: '↻ خواندن کوکی‌های پروفایل',
       lblCookieOutput: 'خروجی کوکی‌ها',
-      btnCopy: '📋 کپی',
-      btnDownloadFile: '⬇ ذخیره فایل',
-      lockScreenTitle: 'فضای کاری jozmoz قفل است',
-      lockScreenDesc: 'برای رمزگشایی و دسترسی به پروفایل‌های مرورگر، گذرواژه اصلی (Master Password) را وارد کنید.',
+      btnCopy: 'کپی',
+      btnDownloadFile: 'ذخیره فایل',
+      lockScreenTitle: 'فضای کاری قفل است',
+      lockScreenDesc: 'برای دسترسی به پروفایل‌ها، گذرواژه اصلی را وارد کنید.',
+      retryVaultStatus: 'تلاش دوباره',
+      showMasterPassword: 'نمایش',
+      hideMasterPassword: 'پنهان',
       lblMasterPassword: 'گذرواژه اصلی',
       placeholderMasterPass: 'گذرواژه اصلی را وارد کنید',
-      btnUnlockApp: '🔓 باز کردن قفل',
+      btnUnlockApp: 'باز کردن قفل',
       lockNotConfigured: 'قفل برنامه: غیرفعال',
-      lockEnabledPill: '🔒 قفل برنامه: فعال',
+      lockEnabledPill: 'قفل برنامه: فعال',
       apiDisabledShort: 'API محلی: خاموش',
-      apiEnabledShort: '⚡ API محلی: :{port}',
+      apiEnabledShort: 'API محلی: :{port}',
       securityCenterTitle: 'مرکز امنیت و اتوماسیون',
-      securityCenterSubtitle: 'قفل گذرواژه اصلی • بسته‌های رمزنگاری‌شده .jozmoz • گزارش فعالیت • API محلی',
-      secTabLock: 'قفل گذرواژه اصلی',
-      secTabBundle: 'بسته رمزنگاری .jozmoz',
+      securityCenterSubtitle: 'مدیریت دسترسی، نسخه‌های پشتیبان و اتوماسیون محلی',
+      secTabLock: 'قفل برنامه',
+      secTabBundle: 'بسته‌های رمزگذاری‌شده',
       secTabAudit: 'گزارش رویدادها',
-      secTabApi: 'API اتوماسیون محلی',
-      secLockHeading: 'قفل برنامه با گذرواژه اصلی',
-      secLockDesc: 'از پروفایل‌ها و نشست‌های خود با یک گذرواژه اصلی محافظت کنید. در حالت قفل، امکان مشاهده یا اجرای پروفایل‌ها وجود ندارد.',
-      btnLockWorkspaceNow: 'قفل کردن فوری برنامه',
-      secSetPassTitle: 'تنظیم / تغییر گذرواژه اصلی',
+      secTabApi: 'API محلی',
+      secLockHeading: 'دسترسی به فضای کاری',
+      secLockDesc: 'برای مشاهده پروفایل‌ها، مدیریت پروکسی‌ها و اجرای مرورگر، گذرواژه اصلی تعیین کنید.',
+      btnLockWorkspaceNow: 'قفل کردن',
+      secSetPassTitle: 'تنظیم گذرواژه اصلی',
       lblCurrentPassword: 'گذرواژه فعلی',
       lblNewPassword: 'گذرواژه اصلی جدید',
       lblConfirmPassword: 'تکرار گذرواژه اصلی',
-      btnSaveMasterPass: '🔐 ذخیره گذرواژه اصلی',
+      btnSaveMasterPass: 'ذخیره گذرواژه اصلی',
       secDisablePassTitle: 'غیرفعال‌سازی قفل برنامه',
       secDisablePassDesc: 'برای حذف قفل برنامه، گذرواژه اصلی فعلی را وارد کنید.',
-      btnDisableMasterPass: '🔓 غیرفعال‌سازی قفل',
+      btnDisableMasterPass: 'غیرفعال‌سازی قفل',
       bundleExportTitle: 'خروجی بسته رمزنگاری‌شده .jozmoz',
       bundleExportDesc: 'از پروفایل‌های انتخاب‌شده یا همه پروفایل‌ها (و پروکسی‌ها) خروجی رمزنگاری‌شده AES-256 بگیرید.',
       lblBundleScope: 'محدوده پروفایل‌ها',
@@ -644,28 +656,28 @@
       chkIncludeProxies: 'شامل کردن پروکسی‌های ذخیره‌شده در بسته رمزنگاری‌شده',
       lblBundlePassphrase: 'عبارت عبور (Passphrase)',
       lblConfirmPassphrase: 'تکرار عبارت عبور',
-      btnExportBundle: '📦 ساخت و ذخیره فایل .jozmoz',
+      btnExportBundle: 'ساخت و ذخیره فایل .jozmoz',
       bundleImportTitle: 'بازیابی از بسته رمزنگاری‌شده .jozmoz',
       bundleImportDesc: 'پروفایل‌ها، هویت‌ها و پروکسی‌ها را از یک فایل رمزنگاری‌شده .jozmoz بازگردانی کنید.',
       chkBundleMerge: 'ادغام با پروفایل‌های فعلی (در صورت برداشتن تیک، جایگزین می‌شود)',
       btnChooseBundleFile: 'اختیاری: انتخاب فایل .jozmoz (یا استفاده از پنجره انتخاب)',
-      btnImportBundle: '📥 انتخاب و ورود بسته .jozmoz',
+      btnImportBundle: 'انتخاب و ورود بسته .jozmoz',
       auditLogTitle: 'گزارش فعالیت‌ها و امنیت',
       auditFilterPlaceholder: 'فیلتر رویداد یا نام پروفایل...',
-      btnClearLog: '🗑 پاک‌سازی گزارش',
+      btnClearLog: 'پاک‌سازی گزارش',
       thTime: 'زمان',
       thEvent: 'رویداد',
       thProfile: 'پروفایل',
       thDetails: 'جزئیات',
       auditEmptyTitle: 'هنوز هیچ رویدادی ثبت نشده است',
       apiTitle: 'سرور اختیاری اتوماسیون محلی (Loopback API)',
-      apiLoopbackBadge: '🔒 محدود به 127.0.0.1',
+      apiLoopbackBadge: 'محدود به 127.0.0.1',
       apiDesc: 'به اسکریپت‌های محلی، Playwright یا ابزارهای اتوماسیون روی همین سیستم اجازه دهید با احراز هویت Bearer Token پروفایل‌ها را اجرا و کنترل کنند.',
       chkApiEnabled: 'فعال‌سازی سرور HTTP اتوماسیون محلی (127.0.0.1)',
       lblApiPort: 'پورت (۱۰۲۴ تا ۶۵۵۳۵)',
       lblApiToken: 'توکن احراز هویت (Bearer Token)',
       btnRotateToken: '↻ چرخش توکن',
-      btnSaveApi: '💾 ذخیره تنظیمات API',
+      btnSaveApi: 'ذخیره تنظیمات API',
       apiQuickRef: 'راهنمای سریع اندپوینت‌ها'
     }
   };
@@ -709,7 +721,8 @@
     proxies: [],
     proxyFilterQuery: '',
     isTestingProxies: false,
-    vault: { configured: false, locked: false },
+    vault: { pending: true, configured: false, locked: false },
+    unlockError: null,
     apiStatus: { enabled: false, running: false, host: '127.0.0.1', port: 39145, token: '', url: '' },
     auditLogs: [],
     auditFilterQuery: '',
@@ -805,6 +818,14 @@
       en: 'Incorrect password. Please check and try again.',
       fa: 'گذرواژه نادرست است. لطفاً بررسی کرده و دوباره تلاش کنید.'
     },
+    MASTER_PASSWORD_REQUIRED: {
+      en: 'Please enter your Master Password.',
+      fa: 'لطفاً گذرواژه اصلی را وارد کنید.'
+    },
+    UNLOCK_FAILED: {
+      en: 'Could not unlock the workspace. Please try again.',
+      fa: 'باز کردن قفل فضای کاری ممکن نشد. لطفاً دوباره تلاش کنید.'
+    },
     INVALID_PASSWORD: {
       en: 'Incorrect password. Please check and try again.',
       fa: 'گذرواژه نادرست است. لطفاً بررسی کرده و دوباره تلاش کنید.'
@@ -820,6 +841,34 @@
     VAULT_NOT_CONFIGURED: {
       en: 'Master Password lock is not enabled.',
       fa: 'قفل گذرواژه اصلی فعال نشده است.'
+    },
+    VAULT_DISABLE_FAILED: {
+      en: 'Could not disable the Master Password. Check file permissions and try again.',
+      fa: 'غیرفعال کردن گذرواژه اصلی ممکن نشد. مجوزهای فایل را بررسی کنید و دوباره تلاش کنید.'
+    },
+    VAULT_STATUS_UNAVAILABLE: {
+      en: 'Could not check the workspace lock. Try again to reconnect.',
+      fa: 'بررسی وضعیت قفل فضای کاری ممکن نشد. برای اتصال دوباره تلاش کنید.'
+    },
+    SECURE_STORAGE_UNAVAILABLE: {
+      en: 'The operating system could not protect or read these credentials. Check your signed-in account and unlock the system key store, then retry.',
+      fa: 'سیستم‌عامل نتوانست اطلاعات ورود را محافظت کند یا بخواند. حساب کاربری و قفل مخزن کلید سیستم را بررسی و دوباره تلاش کنید.'
+    },
+    VAULT_UNREADABLE: {
+      en: 'The workspace is locked because vault.json could not be read. Check file permissions or restore a valid backup.',
+      fa: 'فضای کاری قفل است چون فایل vault.json خوانده نشد. مجوزهای فایل را بررسی کنید یا نسخه پشتیبان سالم را بازیابی کنید.'
+    },
+    DATA_FILE_CORRUPT: {
+      en: 'Import stopped. Restore the damaged profile or proxy file from a backup and try again.',
+      fa: 'ورود اطلاعات متوقف شد. فایل آسیب‌دیده پروفایل‌ها یا پروکسی‌ها را از نسخه پشتیبان بازیابی و دوباره تلاش کنید.'
+    },
+    IMPORT_WRITE_FAILED: {
+      en: 'Could not save the import. Check free disk space and file permissions before retrying.',
+      fa: 'ذخیره اطلاعات ورودی ممکن نشد. پیش از تلاش دوباره، فضای خالی دیسک و مجوزهای فایل‌ها را بررسی کنید.'
+    },
+    IMPORT_PARTIAL: {
+      en: 'Profiles were saved, but proxies were not. Check your profiles before retrying to avoid duplicates.',
+      fa: 'پروفایل‌ها ذخیره شدند اما پروکسی‌ها ذخیره نشدند. برای جلوگیری از ایجاد موارد تکراری، پیش از تلاش دوباره پروفایل‌ها را بررسی کنید.'
     },
     CORRUPT_BUNDLE: {
       en: 'The .jozmoz bundle file is corrupted or unreadable.',
@@ -1065,11 +1114,11 @@
     var min = Math.floor(diff / 60000);
     if (currentLang === 'en') {
       if (min < 1) return 'Just now';
-      if (min < 60) return min + ' mins ago';
+      if (min < 60) return min + (min === 1 ? ' minute ago' : ' minutes ago');
       var h = Math.floor(min / 60);
-      if (h < 24) return h + ' hrs ago';
+      if (h < 24) return h + (h === 1 ? ' hour ago' : ' hours ago');
       var days = Math.floor(h / 24);
-      if (days < 30) return days + ' days ago';
+      if (days < 30) return days + (days === 1 ? ' day ago' : ' days ago');
       return formatFaDateShort(ts);
     }
     if (min < 1) return 'لحظاتی پیش';
@@ -1173,31 +1222,63 @@
 
   /* ---------- Vault / Master Password App Lock ---------- */
 
+  function renderUnlockError() {
+    var el = $('appLockError');
+    if (!el) return;
+    var code = state.unlockError || (state.vault && state.vault.error);
+    el.textContent = code ? friendlyErrorMessage(code) : '';
+    el.hidden = !code;
+    var input = $('appLockPasswordInput');
+    if (input) input.setAttribute('aria-invalid', String(code === 'INVALID_PASSWORD' || code === 'MASTER_PASSWORD_REQUIRED'));
+  }
+
+  function setMasterPasswordVisible(visible) {
+    var input = $('appLockPasswordInput');
+    var toggle = $('btnShowMasterPassword');
+    if (input) input.type = visible ? 'text' : 'password';
+    if (toggle) toggle.textContent = t(visible ? 'hideMasterPassword' : 'showMasterPassword');
+  }
+
+  function showUnlockError(code) {
+    state.unlockError = Object.prototype.hasOwnProperty.call(ERROR_MESSAGES, code) ? code : 'UNLOCK_FAILED';
+    renderUnlockError();
+  }
+
   function renderVaultLockUI() {
     var v = state.vault || { configured: false, locked: false };
     var overlay = $('appLockOverlay');
-    var appRoot = $('appRoot');
+    var workspace = $('workspaceContent');
     var lockBtnHeader = $('btnLockNowHeader');
     var lockPill = $('lockStatusPill');
 
-    if (v.configured && v.locked) {
+    var locked = v.configured && v.locked;
+    var retry = $('btnRetryVaultStatus');
+    var needsRetry = !!(locked && v.error);
+    var focusChanged = (overlay && overlay.hidden) || (retry && retry.hidden === needsRetry);
+    var input = $('appLockPasswordInput');
+    if (workspace) workspace.hidden = !!v.pending || locked;
+    if (retry) retry.hidden = !needsRetry;
+    if ($('appLockField')) $('appLockField').hidden = needsRetry;
+    if ($('btnAppUnlock')) $('btnAppUnlock').hidden = needsRetry;
+    if ($('lockOverlayDesc')) $('lockOverlayDesc').hidden = needsRetry;
+    setMasterPasswordVisible(locked && !needsRetry && input && input.type === 'text');
+    if (locked) {
+      clearApiToken();
       if (overlay) showOverlay(overlay);
-      if (appRoot) appRoot.setAttribute('aria-hidden', 'true');
-      setTimeout(function () {
-        var inp = $('appLockPasswordInput');
-        if (inp) { try { inp.focus(); } catch (_) {} }
-      }, 40);
+      var target = needsRetry ? retry : input;
+      if (focusChanged && target) target.focus();
     } else {
+      state.unlockError = null;
       if (overlay) hideOverlay(overlay);
-      if (appRoot) appRoot.removeAttribute('aria-hidden');
     }
+    renderUnlockError();
 
     if (lockBtnHeader) lockBtnHeader.hidden = !(v.configured && !v.locked);
 
     if (lockPill) {
       clearEl(lockPill);
       lockPill.classList.toggle('pill-on', !!v.configured);
-      lockPill.appendChild(document.createTextNode(v.configured ? t('lockEnabledPill') : ('🔓 ' + t('lockNotConfigured'))));
+      lockPill.appendChild(document.createTextNode(v.configured ? t('lockEnabledPill') : (t('lockNotConfigured'))));
     }
 
     // Security Center Lock tab elements
@@ -1227,39 +1308,34 @@
     }
   }
 
-  function refreshVaultStatus() {
+  async function refreshVaultStatus() {
     var a = api();
-    if (!a || typeof a.getVaultStatus !== 'function') {
-      state.vault = { configured: false, locked: false };
-      renderVaultLockUI();
-      return Promise.resolve(state.vault);
-    }
-    return a.getVaultStatus().then(function (res) {
-      state.vault = res || { configured: false, locked: false };
-      renderVaultLockUI();
-      return state.vault;
-    }).catch(function () {
-      state.vault = { configured: false, locked: false };
-      renderVaultLockUI();
-      return state.vault;
-    });
+    var previous = state.vault;
+    var res;
+    try {
+      if (a && typeof a.getVaultStatus === 'function') res = await a.getVaultStatus();
+    } catch (_) { /* A failed status check must keep the workspace hidden. */ }
+    if (state.vault !== previous) return state.vault;
+    var valid = res && typeof res.configured === 'boolean' && typeof res.locked === 'boolean'
+      && (!res.locked || res.configured) && (!res.error || res.locked);
+    state.vault = valid ? res : { configured: true, locked: true, error: 'VAULT_STATUS_UNAVAILABLE' };
+    if (state.vault.error || state.unlockError === 'VAULT_UNREADABLE') state.unlockError = null;
+    renderVaultLockUI();
+    return state.vault;
   }
 
   function handleUnlockSubmit(e) {
     if (e) e.preventDefault();
-    if (state._unlockingVault) return;
+    if (state._unlockingVault || state.vault.error || !state.vault.locked) return;
     var a = api();
     if (!a || typeof a.unlockVault !== 'function') return;
     var inp = $('appLockPasswordInput');
-    var errEl = $('appLockError');
     var btn = $('btnAppUnlock');
     var password = inp ? inp.value : '';
+    setMasterPasswordVisible(false);
 
     if (!password) {
-      if (errEl) {
-        errEl.textContent = currentLang === 'en' ? 'Please enter your Master Password.' : 'لطفاً گذرواژه اصلی را وارد کنید.';
-        errEl.hidden = false;
-      }
+      showUnlockError('MASTER_PASSWORD_REQUIRED');
       return;
     }
 
@@ -1270,25 +1346,18 @@
       if (btn) btn.disabled = false;
       if (res && res.ok && !res.locked) {
         if (inp) inp.value = '';
-        if (errEl) { errEl.hidden = true; errEl.textContent = ''; }
         state.vault = { configured: true, locked: false };
         renderVaultLockUI();
         toast(currentLang === 'en' ? 'Workspace unlocked.' : 'قفل فضای کاری باز شد.', 'success');
         loadWorkspaceData();
       } else {
-        if (errEl) {
-          errEl.textContent = friendlyErrorMessage(res && res.error, currentLang === 'en' ? 'Invalid Master Password.' : 'گذرواژه اصلی نادرست است.');
-          errEl.hidden = false;
-        }
+        showUnlockError(res && res.error);
         if (inp) { inp.select(); inp.focus(); }
       }
     }).catch(function (err) {
       state._unlockingVault = false;
       if (btn) btn.disabled = false;
-      if (errEl) {
-        errEl.textContent = friendlyErrorMessage(err);
-        errEl.hidden = false;
-      }
+      showUnlockError(err && err.code);
     });
   }
 
@@ -1307,6 +1376,7 @@
       if (btn2) btn2.disabled = false;
       if (res && res.locked) {
         state.vault = { configured: true, locked: true };
+        state.unlockError = null;
         state.profiles = [];
         state.proxies = [];
         state.selectedIds = [];
@@ -1841,6 +1911,7 @@
       var isActive = btn.getAttribute('data-tab') === tabId;
       btn.classList.toggle('active', isActive);
       btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+      btn.tabIndex = isActive ? 0 : -1;
     });
     panes.forEach(function (pane) {
       var isActive = pane.id === tabId;
@@ -2231,7 +2302,7 @@
           if (card) {
             var chip = card.querySelector('[data-chip="storage"]');
             if (chip) {
-              chip.textContent = '💿 ' + formatBytes(info.totalBytes);
+              chip.textContent = '' + formatBytes(info.totalBytes);
               chip.title = (currentLang === 'en' ? 'Cache: ' : 'کش: ') + formatBytes(info.cacheBytes);
             }
           }
@@ -2252,8 +2323,8 @@
         state.profiles.forEach(function (p) { idSet[p.id] = true; });
         state.selectedIds = state.selectedIds.filter(function (id) { return !!idSet[id]; });
 
-        renderSidebarFilters();
         return refreshActiveWindows().then(function () {
+          renderSidebarFilters();
           renderProfiles();
           refreshStorageForProfiles();
         });
@@ -2311,6 +2382,12 @@
     return state.activeIds.indexOf(p.id) !== -1;
   }
 
+  // Live sessions temporarily take precedence over the saved profile status.
+  function visibleStatus(p) {
+    if (isProfileRunning(p)) return 'running';
+    return p.status === 'review' || p.status === 'archived' ? p.status : 'ready';
+  }
+
   function filteredProfiles() {
     var q = state.query.trim().toLowerCase();
     var selTag = state.selectedTag;
@@ -2327,16 +2404,7 @@
         if ((p.group || '').trim() !== selGroup) return false;
       }
 
-      if (selStatus && selStatus !== 'all') {
-        if (selStatus === 'running') {
-          if (!isProfileRunning(p)) return false;
-        } else if (selStatus === 'ready') {
-          var st = p.status || 'ready';
-          if (st !== 'ready' && st !== 'active') return false;
-        } else {
-          if ((p.status || 'ready') !== selStatus) return false;
-        }
-      }
+      if (selStatus && selStatus !== 'all' && visibleStatus(p) !== selStatus) return false;
 
       if (selTag) {
         if (!Array.isArray(p.tags) || p.tags.indexOf(selTag) === -1) return false;
@@ -2345,7 +2413,7 @@
       if (!q) return true;
       var matchName = String(p.name || '').toLowerCase().includes(q);
       var matchGroup = String(p.group || '').toLowerCase().includes(q);
-      var matchStatus = String(p.status || 'ready').toLowerCase().includes(q);
+      var matchStatus = visibleStatus(p).includes(q) || String(p.status || 'ready').toLowerCase().includes(q);
       var matchGpu = p.fingerprint && String(p.fingerprint.webglGpuName || '').toLowerCase().includes(q);
       var matchOs = p.fingerprint && String(p.fingerprint.os || '').toLowerCase().includes(q);
       var matchProxy = p.proxy && p.proxy.enabled && String(p.proxy.host || '').toLowerCase().includes(q);
@@ -2397,7 +2465,7 @@
       var allGrpBtn = el('button', 'sidebar-nav-btn' + (!state.selectedGroup ? ' active' : ''));
       allGrpBtn.type = 'button';
       var lblAll = el('span');
-      lblAll.appendChild(document.createTextNode('📁 ' + t('allGroups')));
+      lblAll.appendChild(document.createTextNode(t('allGroups')));
       allGrpBtn.appendChild(lblAll);
       allGrpBtn.appendChild(el('span', 'sidebar-count', toDigits(total)));
       allGrpBtn.addEventListener('click', function () {
@@ -2412,7 +2480,7 @@
         var btn = el('button', 'sidebar-nav-btn' + (isActive ? ' active' : ''));
         btn.type = 'button';
         var lbl = el('span');
-        lbl.textContent = '📂 ' + grp;
+        lbl.textContent = grp;
         btn.appendChild(lbl);
         btn.appendChild(el('span', 'sidebar-count', toDigits(groupsMap[grp])));
         btn.addEventListener('click', function () {
@@ -2428,7 +2496,7 @@
         var uBtn = el('button', 'sidebar-nav-btn' + (isUng ? ' active' : ''));
         uBtn.type = 'button';
         var uLbl = el('span');
-        uLbl.textContent = '📄 ' + t('ungrouped');
+        uLbl.textContent = t('ungrouped');
         uBtn.appendChild(uLbl);
         uBtn.appendChild(el('span', 'sidebar-count', toDigits(ungroupedCount)));
         uBtn.addEventListener('click', function () {
@@ -2443,11 +2511,7 @@
     // Status Counts & Active States
     var counts = { all: total, ready: 0, running: 0, review: 0, archived: 0 };
     state.profiles.forEach(function (p) {
-      if (isProfileRunning(p)) counts.running++;
-      var st = p.status || 'ready';
-      if (st === 'review') counts.review++;
-      else if (st === 'archived') counts.archived++;
-      else counts.ready++;
+      counts[visibleStatus(p)]++;
     });
 
     document.querySelectorAll('[data-status-count]').forEach(function (node) {
@@ -2456,9 +2520,13 @@
     });
     document.querySelectorAll('[data-status-filter]').forEach(function (btn) {
       var st = btn.getAttribute('data-status-filter');
+      btn.setAttribute('aria-pressed', String(state.selectedStatus === st));
       btn.classList.toggle('active', state.selectedStatus === st);
     });
 
+    document.querySelectorAll('.sidebar-nav-btn').forEach(function (btn) {
+      btn.setAttribute('aria-pressed', String(btn.classList.contains('active')));
+    });
     renderTagsFilterBar();
   }
 
@@ -2608,30 +2676,33 @@
     if (selCb) selCb.checked = isSelected;
 
     var dot = card.querySelector('.color-dot');
-    if (dot) dot.style.background = p.color || '#4f8cff';
+    if (dot) {
+      dot.style.setProperty('--profile-color', p.color || '#4f8cff');
+      dot.textContent = Array.from((p.name || '').trim())[0]?.toUpperCase() || '•';
+    }
     var nameEl = card.querySelector('.profile-name');
     if (nameEl) { nameEl.textContent = p.name || (currentLang === 'en' ? 'Untitled' : 'بدون نام'); nameEl.title = p.name || ''; }
 
     var pinBtn = card.querySelector('.pin-btn');
     if (pinBtn) {
       pinBtn.classList.toggle('pinned', !!p.pinned);
-      pinBtn.textContent = p.pinned ? '★' : '☆';
+      pinBtn.setAttribute('aria-pressed', String(!!p.pinned));
       pinBtn.title = currentLang === 'en' ? (p.pinned ? 'Unpin' : 'Pin') : (p.pinned ? 'حذف پین' : 'پین کردن');
     }
 
-    var isRunning = isProfileRunning(p);
+    if (pinBtn) pinBtn.setAttribute('aria-label', pinBtn.title + ' ' + p.name);
+    if (selCb) selCb.setAttribute('aria-label', (currentLang === 'fa' ? 'انتخاب ' : 'Select ') + p.name);
+    var pStatus = visibleStatus(p);
+    var isRunning = pStatus === 'running';
     var activeBadge = card.querySelector('[data-active-badge]');
     if (activeBadge) {
       activeBadge.hidden = !isRunning;
       var count = state.activeCounts[p.id] || 1;
-      activeBadge.textContent = currentLang === 'en'
-        ? (count > 1 ? ('● Active (' + count + ')') : '● Active')
-        : (count > 1 ? ('● فعال (' + toFaDigits(count) + ')') : '● فعال');
+      activeBadge.textContent = '● ' + t('statusRunning') + (count > 1 ? ' (' + toDigits(count) + ')' : '');
     }
 
     var statusBadge = card.querySelector('[data-status-badge]');
     if (statusBadge) {
-      var pStatus = p.status || 'ready';
       statusBadge.className = 'pill pill-status status-' + pStatus;
       if (pStatus === 'review') statusBadge.textContent = t('statusReview');
       else if (pStatus === 'archived') statusBadge.textContent = t('statusArchived');
@@ -2643,7 +2714,8 @@
     if (groupBadge) {
       if (p.group && p.group.trim()) {
         groupBadge.hidden = false;
-        groupBadge.textContent = '📁 ' + p.group.trim();
+        groupBadge.textContent = p.group.trim();
+        groupBadge.title = p.group.trim();
       } else {
         groupBadge.hidden = true;
       }
@@ -2656,7 +2728,8 @@
       if (Array.isArray(p.tags) && p.tags.length > 0) {
         tagsContainer.hidden = false;
         p.tags.forEach(function (tag) {
-          var tPill = el('span', 'tag-pill', '#' + tag);
+          var tPill = el('button', 'tag-pill', '#' + tag);
+          tPill.type = 'button';
           tPill.setAttribute('data-tag-click', tag);
           tagsContainer.appendChild(tPill);
         });
@@ -2669,26 +2742,26 @@
     var fp = p.fingerprint || {};
     var osChip = card.querySelector('[data-chip="os"]');
     if (osChip) {
-      osChip.textContent = fp.os === 'mac' ? '💻 macOS' : (fp.os === 'linux' ? '💻 Linux' : (fp.os === 'windows10' ? (currentLang === 'en' ? '💻 Windows 10' : '💻 ویندوز ۱۰') : (currentLang === 'en' ? '💻 Windows 11' : '💻 ویندوز ۱۱')));
+      osChip.textContent = fp.os === 'mac' ? 'macOS' : (fp.os === 'linux' ? 'Linux' : (fp.os === 'windows10' ? (currentLang === 'en' ? 'Windows 10' : 'ویندوز ۱۰') : (currentLang === 'en' ? 'Windows 11' : 'ویندوز ۱۱')));
     }
 
     var tzChip = card.querySelector('[data-chip="tz"]');
     if (tzChip) {
       var tzName = fp.timezone || 'America/New_York';
-      tzChip.textContent = '🌍 ' + tzName.replace(/^.*\//, '');
+      tzChip.textContent = tzName.replace(/^.*\//, '');
       tzChip.title = tzName;
     }
 
     var gpuChip = card.querySelector('[data-chip="gpu"]');
     if (gpuChip) {
       var gName = fp.webglGpuName || 'RTX 4070';
-      gpuChip.textContent = '🎮 ' + gName;
+      gpuChip.textContent = gName;
       gpuChip.title = fp.webglRenderer || gName;
     }
 
     var hwChip = card.querySelector('[data-chip="hw"]');
     if (hwChip) {
-      hwChip.textContent = '⚡ ' + toDigits(fp.hardwareConcurrency || 8) + ' ' + (currentLang === 'en' ? 'Cores' : 'هسته') + ' / ' + toDigits(fp.deviceMemory || 16) + 'GB';
+      hwChip.textContent = toDigits(fp.hardwareConcurrency || 8) + ' ' + (currentLang === 'en' ? 'Cores' : 'هسته') + ' / ' + toDigits(fp.deviceMemory || 16) + 'GB';
     }
 
     var modeChip = card.querySelector('[data-chip="mode"]');
@@ -2705,7 +2778,7 @@
       } else {
         storageChip.hidden = false;
         var stInfo = state.storageMap[p.id];
-        storageChip.textContent = stInfo && stInfo.ok ? ('💿 ' + formatBytes(stInfo.totalBytes)) : '💿 —';
+        storageChip.textContent = stInfo && stInfo.ok ? (formatBytes(stInfo.totalBytes)) : '—';
       }
     }
 
@@ -2714,7 +2787,7 @@
       if (p.proxy && p.proxy.enabled && p.proxy.host) {
         proxyChip.hidden = false;
         var pLabel = p.proxy.name ? (p.proxy.name + ' (' + p.proxy.host + ':' + p.proxy.port + ')') : (p.proxy.host + ':' + p.proxy.port);
-        proxyChip.textContent = (currentLang === 'en' ? '🌐 Proxy: ' : '🌐 پروکسی: ') + pLabel;
+        proxyChip.textContent = (currentLang === 'en' ? 'Proxy: ' : 'پروکسی: ') + pLabel;
         proxyChip.title = p.proxy.host + ':' + p.proxy.port;
       } else {
         proxyChip.hidden = true;
@@ -2726,7 +2799,7 @@
       var extCount = Array.isArray(p.customExtensions) ? p.customExtensions.length : 0;
       if (extCount > 0) {
         extChip.hidden = false;
-        extChip.textContent = '🧩 ' + toDigits(extCount) + ' ' + (currentLang === 'en' ? 'Ext' : 'افزونه');
+        extChip.textContent = toDigits(extCount) + ' ' + (currentLang === 'en' ? 'Ext' : 'افزونه');
       } else {
         extChip.hidden = true;
       }
@@ -2736,7 +2809,7 @@
     if (notesEl) {
       if (p.notes && p.notes.trim()) {
         notesEl.hidden = false;
-        notesEl.textContent = '📝 ' + p.notes.trim();
+        notesEl.textContent = p.notes.trim();
         notesEl.title = p.notes.trim();
       } else {
         notesEl.hidden = true;
@@ -2759,7 +2832,7 @@
 
     var meta = card.querySelector('.last-launched');
     if (meta) {
-      meta.textContent = t('lastLaunched') + ': ' + timeAgoFa(p.lastLaunched);
+      meta.textContent = p.lastLaunched ? t('lastLaunched') + ': ' + timeAgoFa(p.lastLaunched) : t('neverLaunched');
       meta.title = formatFaDate(p.lastLaunched);
     }
 
@@ -2767,6 +2840,21 @@
     card.querySelectorAll('[data-i18n]').forEach(function (node) {
       var k = node.getAttribute('data-i18n');
       if (k) node.textContent = t(k);
+    });
+
+    var labels = {
+      edit: currentLang === 'fa' ? 'ویرایش' : 'Edit',
+      clone: t('menuClone'),
+      'toggle-menu': currentLang === 'fa' ? 'گزینه‌های بیشتر' : 'More options',
+      cookies: t('menuCookies'),
+      launch: t('launchBtn'),
+      stop: t('stopBtn')
+    };
+    card.querySelectorAll('button[data-action]').forEach(function (button) {
+      var label = labels[button.dataset.action];
+      if (!label) return;
+      button.setAttribute('aria-label', label + ' ' + p.name);
+      button.title = label;
     });
 
     var isLaunching = !!state.launching[p.id];
@@ -2779,16 +2867,12 @@
         launchBtn.hidden = true;
         stopBtn.hidden = false;
         stopBtn.disabled = isStopping;
-        clearEl(stopBtn);
-        stopBtn.appendChild(document.createTextNode('⏹ '));
-        stopBtn.appendChild(el('span', '', isStopping ? t('stopping') : t('stopBtn')));
+        stopBtn.querySelector('span').textContent = isStopping ? t('stopping') : t('stopBtn');
       } else {
         stopBtn.hidden = true;
         launchBtn.hidden = false;
         launchBtn.disabled = isLaunching;
-        clearEl(launchBtn);
-        launchBtn.appendChild(document.createTextNode('▶ '));
-        launchBtn.appendChild(el('span', '', isLaunching ? t('launching') : t('launchBtn')));
+        launchBtn.querySelector('span').textContent = isLaunching ? t('launching') : t('launchBtn');
       }
     }
 
@@ -2807,6 +2891,9 @@
     if (!grid) return;
 
     grid.classList.toggle('list-view', state.viewMode === 'list');
+    var expanded = new Set(Array.from(grid.querySelectorAll('.profile-details[open]'), function (node) {
+      return node.closest('.profile-card').dataset.id;
+    }));
     clearEl(grid);
 
     var list = filteredProfiles().slice().sort(function (a, b) {
@@ -2818,7 +2905,7 @@
     if (countEl) {
       countEl.textContent = state.profiles.length === 0
         ? ''
-        : toDigits(list.length) + ' / ' + toDigits(state.profiles.length) + ' ' + (currentLang === 'en' ? 'Profiles' : 'پروفایل');
+        : toDigits(list.length) + (list.length === state.profiles.length ? '' : ' / ' + toDigits(state.profiles.length));
     }
     if (activeCount) activeCount.textContent = toDigits(state.activeIds.length);
 
@@ -2829,7 +2916,6 @@
     if (state.profiles.length === 0 && !hasActiveFilters) {
       if (empty) empty.hidden = false;
       if (noRes) noRes.hidden = true;
-      grid.appendChild(buildNewCard());
       return;
     }
     if (empty) empty.hidden = true;
@@ -2840,7 +2926,11 @@
     }
     if (noRes) noRes.hidden = true;
 
-    list.forEach(function (p) { grid.appendChild(buildProfileCard(p)); });
+    list.forEach(function (p) {
+      var card = buildProfileCard(p);
+      if (expanded.has(String(p.id))) card.querySelector('.profile-details').open = true;
+      grid.appendChild(card);
+    });
     grid.appendChild(buildNewCard());
   }
 
@@ -3110,6 +3200,7 @@
           toast(currentLang === 'en' ? 'Profile data wiped successfully.' : 'تمامی فایل‌ها و نشست‌های مرورگر با موفقیت پاک‌سازی شدند.', 'success');
           if (state.editingId === id) refreshModalStorageBar(findProfile(id));
           return refreshActiveWindows().then(function () {
+            renderSidebarFilters();
             renderProfiles();
             refreshStorageForProfiles();
           });
@@ -3338,6 +3429,7 @@
       var on = btn.getAttribute('data-cookie-tab') === tabId;
       btn.classList.toggle('active', on);
       btn.setAttribute('aria-selected', on ? 'true' : 'false');
+      btn.tabIndex = on ? 0 : -1;
     });
     document.querySelectorAll('.cookie-pane').forEach(function (pane) {
       var on = pane.id === tabId;
@@ -3425,11 +3517,27 @@
 
   /* ---------- Security Center Modal ---------- */
 
+  function apiPaneVisible() {
+    return !state.vault.locked && !state.vault.pending && $('securityCenterModal')?.hidden === false &&
+      $('secTabApi')?.hidden === false;
+  }
+
+  function clearApiToken() {
+    state.apiStatus.token = '';
+    var field = $('apiTokenInput');
+    if (field) {
+      field.type = 'password';
+      field.value = '';
+    }
+  }
+
   function switchSecurityTab(tabId) {
+    clearApiToken();
     document.querySelectorAll('.sec-tab-btn').forEach(function (btn) {
       var on = btn.getAttribute('data-sec-tab') === tabId;
       btn.classList.toggle('active', on);
       btn.setAttribute('aria-selected', on ? 'true' : 'false');
+      btn.tabIndex = on ? 0 : -1;
     });
     document.querySelectorAll('.sec-pane').forEach(function (pane) {
       var on = pane.id === tabId;
@@ -3448,6 +3556,12 @@
 
   function closeSecurityCenterModal() {
     hideOverlay($('securityCenterModal'));
+    clearApiToken();
+    ['secCurrentPass', 'secNewPass', 'secConfirmPass', 'secDisablePassInput',
+      'bundleExportPass', 'bundleExportPassConfirm', 'bundleImportPass'].forEach(function (id) {
+      var field = $(id);
+      if (field) field.value = '';
+    });
   }
 
   function handleExportBundle() {
@@ -3536,7 +3650,10 @@
         loadProfiles();
         loadProxiesList();
       } else {
-        toast(friendlyErrorMessage(res && res.error, currentLang === 'en' ? 'Import failed (wrong password or corrupt file).' : 'ورود ناموفق بود (رمز اشتباه یا فایل خراب).'), 'error');
+        var failure = friendlyErrorMessage(res.error, currentLang === 'en' ? 'Import failed (wrong password or corrupt file).' : 'ورود ناموفق بود (رمز اشتباه یا فایل خراب).');
+        if (msgEl) { msgEl.hidden = false; msgEl.textContent = failure; }
+        if (res.error === 'IMPORT_PARTIAL') loadProfiles();
+        toast(failure, 'error');
       }
     }).catch(function (err) {
       state._importingBundle = false;
@@ -3622,12 +3739,13 @@
 
   function renderApiStatusUI() {
     var st = state.apiStatus || {};
+    if (!apiPaneVisible()) clearApiToken();
     var pill = $('apiStatusPill');
     if (pill) {
       pill.classList.toggle('pill-on', !!(st.enabled && st.running));
       pill.textContent = (st.enabled && st.running)
         ? t('apiEnabledShort', { port: st.port || 39145 })
-        : ('⚡ ' + t('apiDisabledShort'));
+        : (t('apiDisabledShort'));
     }
     if ($('apiEnabledCheck')) $('apiEnabledCheck').checked = !!st.enabled;
     if ($('apiPortInput')) $('apiPortInput').value = String(st.port || 39145);
@@ -3646,10 +3764,15 @@
   function refreshApiStatus() {
     var a = api();
     if (!a || typeof a.getApiStatus !== 'function') return Promise.resolve();
-    return a.getApiStatus().then(function (res) {
+    var includeToken = apiPaneVisible();
+    return a.getApiStatus(includeToken).then(function (res) {
+      if (includeToken !== apiPaneVisible()) return;
       if (res) state.apiStatus = res;
       renderApiStatusUI();
-    }).catch(function () {});
+    }).catch(function (err) {
+      clearApiToken();
+      if (apiPaneVisible()) toast(errMsg(err), 'error');
+    });
   }
 
   function handleSaveApiSettings() {
@@ -4292,10 +4415,11 @@
     document.documentElement.dir = (currentLang === 'fa' ? 'rtl' : 'ltr');
     document.documentElement.lang = currentLang;
 
+    if ($('searchInput')) $('searchInput').setAttribute('aria-label', t('findProfile'));
     var btnToggle = $('btnLangToggle');
-    if (btnToggle) btnToggle.textContent = (currentLang === 'fa' ? '🌐 English' : '🌐 فارسی');
+    if (btnToggle) btnToggle.textContent = (currentLang === 'fa' ? 'English' : 'فارسی');
     var btnLockToggle = $('btnLockLangToggle');
-    if (btnLockToggle) btnLockToggle.textContent = (currentLang === 'fa' ? '🌐 English' : '🌐 فارسی');
+    if (btnLockToggle) btnLockToggle.textContent = currentLang === 'fa' ? 'English' : 'فارسی';
 
     document.querySelectorAll('[data-i18n]').forEach(function (node) {
       var k = node.getAttribute('data-i18n');
@@ -4343,6 +4467,24 @@
     // Lock Screen
     var lockForm = $('appLockForm');
     if (lockForm) lockForm.addEventListener('submit', handleUnlockSubmit);
+    var reveal = $('btnShowMasterPassword');
+    if (reveal) reveal.addEventListener('click', function () {
+      setMasterPasswordVisible($('appLockPasswordInput').type === 'password');
+    });
+    window.addEventListener('blur', function () {
+      setMasterPasswordVisible(false);
+      if ($('apiTokenInput')) $('apiTokenInput').type = 'password';
+    });
+    var retry = $('btnRetryVaultStatus');
+    if (retry) retry.addEventListener('click', async function () {
+      retry.disabled = true;
+      try {
+        var status = await refreshVaultStatus();
+        if (!status.locked) loadWorkspaceData();
+      } finally {
+        retry.disabled = false;
+      }
+    });
     var btnLockLang = $('btnLockLangToggle');
     if (btnLockLang) btnLockLang.addEventListener('click', toggleLanguage);
     var btnLockHeader = $('btnLockNowHeader');
@@ -4372,6 +4514,23 @@
         if (e.target === profileOverlay) closeProfileModal();
       });
     }
+
+    // Keep each tab list to one stop in the keyboard focus order.
+    document.querySelectorAll('.modal-tabs').forEach(function (bar) {
+      bar.addEventListener('keydown', function (event) {
+        var keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
+        if (!keys.includes(event.key) || event.altKey || event.ctrlKey || event.metaKey) return;
+        var tabs = Array.from(bar.querySelectorAll('[role="tab"]:not([hidden]):not(:disabled)'));
+        var index = tabs.indexOf(event.target);
+        if (index < 0) return;
+        event.preventDefault();
+        var forward = (event.key === 'ArrowRight') !== (currentLang === 'fa');
+        var next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 :
+          (index + (forward ? 1 : -1) + tabs.length) % tabs.length;
+        tabs[next].focus();
+        tabs[next].click();
+      });
+    });
 
     // Modal Tabs (Profile)
     document.querySelectorAll('#profileModal .modal-tab-btn').forEach(function (btn) {
@@ -5051,6 +5210,14 @@
 
     var search = $('searchInput');
     if (search) {
+      document.addEventListener('keydown', function (e) {
+        if (!(e.ctrlKey || e.metaKey) || e.altKey || e.code !== 'KeyK' || $('workspaceContent').hidden ||
+            document.querySelector('.modal-backdrop:not([hidden])') || state._confirmOpen) return;
+        e.preventDefault();
+        closeAllDropdowns();
+        search.focus();
+        search.select();
+      });
       search.addEventListener('input', function () {
         state.query = search.value || '';
         renderProfiles();
