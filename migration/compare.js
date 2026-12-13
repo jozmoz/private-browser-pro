@@ -23,3 +23,16 @@ const cookies = Array.from({length:1000},(_,i) => ({
 }));
 compare('cookies',100,()=>api.serializeCookiesOutput(cookies,'netscape'));
 compare('tags',10000,()=>api.cleanTags('   a, ،مثال ,b,c,d,e,f,g,h,i,j,k').join('|'));
+const f = require('./fixture')();
+try {
+  const fs = require('node:fs');
+  const file = path.join(f.dir,'data','profiles.json');
+  api.getProfileStorageInfoCore('p');
+  const sample = [{id:'demo'}];
+  api.writeJsonAtomic(file,sample);
+  compare('recovery',30,()=>{
+    api.writeJsonAtomic(file,sample);
+    assert.equal(api.restoreLatestBackup('profiles.corrupt-',file),true);
+    return fs.readFileSync(file,'utf8');
+  });
+} finally { f.close(); }

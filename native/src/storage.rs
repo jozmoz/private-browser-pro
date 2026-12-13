@@ -56,13 +56,13 @@ fn category(relative: &Path) -> Category {
 }
 
 #[cfg(windows)]
-fn redirected(meta: &fs::Metadata) -> bool {
+pub(crate) fn redirected(meta: &fs::Metadata) -> bool {
     use std::os::windows::fs::MetadataExt;
     const REPARSE_POINT: u32 = 0x400;
     meta.file_attributes() & REPARSE_POINT != 0
 }
 #[cfg(not(windows))]
-fn redirected(meta: &fs::Metadata) -> bool {
+pub(crate) fn redirected(meta: &fs::Metadata) -> bool {
     meta.is_symlink()
 }
 

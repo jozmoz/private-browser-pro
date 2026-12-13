@@ -31,3 +31,7 @@ One-profile medians were 25.935, 26.137 and 13.702 ms respectively. The separate
 ## Phase 4
 
 The Rust library serializes normalized Netscape exports and parses string tags. JSON, data normalization, cookie import and live secret handling stay on JS. No cookie values enter the storage helper. 33 Node and 6 Rust tests passed. cargo build --release --example compare --locked and node migration/compare.js compared exact outputs. For 100 exports of 1,000 synthetic records, JS took 61.144 ms vs Rust 31.740 ms. For 10,000 tag parses including output joining, 28.284 vs 22.751 ms. These are isolated compute loops, not IPC timings.
+
+## Phase 5
+
+Recovery runs offline only. The Rust Store accepts host-validated bytes for profiles and proxies. It uses exclusive temp files, sync before rename, backup priority, descending UTF-16 order and a host validation callback. Synthetic failed writes, no valid candidates, corruption, new and old backup priority and reopening in JS are covered. 34 Node and 7 Rust tests passed. Initial 30 save/recover cycles measured JS 459.064 ms, Rust 594.129 ms (+29.4%). This is a workflow comparison with different validation and flush costs, not equivalent durability. Do not switch the production writer. Existing encrypted backups, bundle rollback and single writer remain under Electron.

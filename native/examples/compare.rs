@@ -42,6 +42,28 @@ fn main() {
                 .collect::<Vec<_>>()
                 .join("|")
         }),
+        "recovery" => {
+            use jozmoz::recovery::{Collection, Store};
+            use std::fs;
+            let dir = std::env::temp_dir().join(format!("jozmoz-bench-{}", std::process::id()));
+            fs::create_dir(&dir).unwrap();
+            let mut store = Store::open(&dir).unwrap();
+            let sample = b"[\n  {\n    \"id\": \"demo\"\n  }\n]";
+            let which = Collection::Profiles;
+            store.save(which, sample, None).unwrap();
+            let start = Instant::now();
+            for _ in 0..n {
+                store.save(which, sample, Some(sample)).unwrap();
+                assert!(
+                    store
+                        .recover(which, |raw| (raw == sample).then(|| raw.to_vec()))
+                        .unwrap()
+                );
+            }
+            eprintln!("{:.3}", start.elapsed().as_secs_f64() * 1000.);
+            print!("{}", fs::read_to_string(dir.join("profiles.json")).unwrap());
+            fs::remove_dir_all(dir).unwrap();
+        }
         _ => panic!("unexpected comparison"),
     }
 }
