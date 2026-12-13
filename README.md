@@ -15,15 +15,19 @@
 
 ---
 
-## 📥 Download v3.0.1 (Windows 64-bit) — 🛡️ jozmoz Pro Security Hardening & Turnstile Fix
+## 📥 Download v3.0.2 (Windows 64-bit) — 🛡️ Incremental Rust migration
 
 | Package | Type | Direct Download Link |
 | :--- | :--- | :--- |
-| 💿 **Windows Installer (Setup)** | NSIS Setup | [**Download Setup (v3.0.1)**](https://github.com/jozmoz/private-browser-pro/releases/download/v3.0.1/Private.Browser.Pro.Setup.3.0.1.exe) |
-| 🚀 **Standalone Portable** | Portable .exe | [**Download Portable (v3.0.1)**](https://github.com/jozmoz/private-browser-pro/releases/download/v3.0.1/Private.Browser.Pro.3.0.1.portable.exe) |
-| 📦 **GitHub Releases** | All Assets & Notes | [**View Release v3.0.1**](https://github.com/jozmoz/private-browser-pro/releases/tag/v3.0.1) |
+| 💿 **Windows Installer (Setup)** | NSIS Setup | [**Download Setup (v3.0.2)**](https://github.com/jozmoz/private-browser-pro/releases/download/v3.0.2/Private.Browser.Pro.Setup.3.0.2.exe) |
+| 🚀 **Standalone Portable** | Portable .exe | [**Download Portable (v3.0.2)**](https://github.com/jozmoz/private-browser-pro/releases/download/v3.0.2/Private.Browser.Pro.3.0.2.portable.exe) |
+| 📦 **GitHub Releases** | All Assets & Notes | [**View Release v3.0.2**](https://github.com/jozmoz/private-browser-pro/releases/tag/v3.0.2) |
 
 > Looking for previous builds? [v2.3.3](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.3), [v2.3.2](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.2), [v2.3.1](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.1), [v2.3.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.0), [v2.2.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.2.0), [v2.1.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.1.0), [v2.0.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.0.0) and [v1.0.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v1.0.0) are also available.
+
+### Rust in v3.0.2
+
+Profile storage reporting now has an optional Rust worker. Set `JOZMOZ_RUST_STORAGE=1` before launch to enable it. JavaScript remains the default. Both Windows packages are unsigned. See [migration measurements and build instructions](PORTING.md).
 
 ### ✨ What's New in v3.0.1
 - **Vault Master Password (`scrypt`) & Encrypted Bundles:** Protect all profiles and secrets with a Vault Master Password (`crypto.scrypt` + `crypto.timingSafeEqual`) and export/import portable `.jozmoz` bundles encrypted with `PBKDF2` + `AES-256-GCM`.

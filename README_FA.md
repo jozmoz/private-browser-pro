@@ -15,15 +15,19 @@
 
 ---
 
-## 📥 لینک‌های مستقیم دانلود نسخه ۳.۰.۱ (ویندوز ۶۴ بیتی) — 🛡️ نسخه حرفه‌ای jozmoz + رفع مشکل کلودفلر
+## 📥 لینک‌های مستقیم دانلود نسخه ۳.۰.۲ (ویندوز ۶۴ بیتی) — 🛡️ مهاجرت تدریجی به Rust
 
 | نوع پکیج | توضیحات | لینک مستقیم دانلود |
 | :--- | :--- | :--- |
-| 💿 **نسخه نصبی (Setup)** | نصب استاندارد روی ویندوز ۱۰ و ۱۱ | [**دانلود فایل نصبی (Setup v3.0.1)**](https://github.com/jozmoz/private-browser-pro/releases/download/v3.0.1/Private.Browser.Pro.Setup.3.0.1.exe) |
-| 🚀 **نسخه پرتابل (Portable)** | بدون نیاز به نصب (تک‌فایل و قابل حمل) | [**دانلود نسخه پرتابل (Portable v3.0.1)**](https://github.com/jozmoz/private-browser-pro/releases/download/v3.0.1/Private.Browser.Pro.3.0.1.portable.exe) |
-| 📦 **صفحه انتشار ریلیز** | تمامی فایل‌ها و مشخصات نسخه | [**مشاهده انتشار v3.0.1 در گیت‌هاب**](https://github.com/jozmoz/private-browser-pro/releases/tag/v3.0.1) |
+| 💿 **نسخه نصبی (Setup)** | نصب استاندارد روی ویندوز ۱۰ و ۱۱ | [**دانلود فایل نصبی (Setup v3.0.2)**](https://github.com/jozmoz/private-browser-pro/releases/download/v3.0.2/Private.Browser.Pro.Setup.3.0.2.exe) |
+| 🚀 **نسخه پرتابل (Portable)** | بدون نیاز به نصب (تک‌فایل و قابل حمل) | [**دانلود نسخه پرتابل (Portable v3.0.2)**](https://github.com/jozmoz/private-browser-pro/releases/download/v3.0.2/Private.Browser.Pro.3.0.2.portable.exe) |
+| 📦 **صفحه انتشار ریلیز** | تمامی فایل‌ها و مشخصات نسخه | [**مشاهده انتشار v3.0.2 در گیت‌هاب**](https://github.com/jozmoz/private-browser-pro/releases/tag/v3.0.2) |
 
 > نسخه‌های قبلی را می‌خواهید؟ [v2.3.3](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.3)، [v2.3.2](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.2)، [v2.3.1](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.1)، [v2.3.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.0)، [v2.2.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.2.0)، [v2.1.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.1.0)، [v2.0.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.0.0) و [v1.0.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v1.0.0) همچنان در دسترس هستند.
+
+### تغییرات نسخه ۳.۰.۲
+
+بخشی از کد محاسبهٔ فضای مصرفی پروفایل‌ها به Rust منتقل شد. برای فعال‌سازی، پیش از اجرا متغیر محیطی `JOZMOZ_RUST_STORAGE=1` را تنظیم کنید. حالت پیش‌فرض JavaScript است. هر دو بستهٔ ویندوز بدون امضای دیجیتال هستند. [جزئیات و نتایج آزمون‌ها](PORTING.md)
 
 ### ✨ قابلیت‌های جدید نسخه ۳.۰.۱
 - **گاوصندوق امن (Vault) و بسته رمزگذاری‌شده `.jozmoz`:** محافظت از پروفایل‌ها با رمز اصلی (`crypto.scrypt` + `crypto.timingSafeEqual`) و خروجی/ورودی رمزگذاری‌شده (`PBKDF2` + `AES-256-GCM`).
