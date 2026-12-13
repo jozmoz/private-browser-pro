@@ -39,3 +39,49 @@ Recovery runs offline only. The Rust Store accepts host-validated bytes for prof
 ## Phase 6
 
 Rust policy functions validate loopback address and host, plus decoded bundle dimensions and KDF bounds. Host agreement checked against fixed cases including invalid requests. 36 Node and 9 Rust tests passed. In 50,000 batches including string result construction, local checks took JS 78.907 ms vs Rust 18.991 ms. Bundle parameter checks took 15.774 vs 6.440 ms. The worker has no credential or network operations. The original listener, authorization, KDF, authenticated encryption, OS storage and bundle transaction remain authoritative. No cryptographic speedup is claimed.
+
+## Phase 7
+
+The Rust lifecycle library handles numeric engine version ordering and session snapshots. Electron retains process ownership, signed browser preference, shortcut and icon handling, and actual session counts. In the final comparison loop, 30,000 version selections took JS 78.964 ms vs Rust 14.675 ms. For 5,000 snapshots of 200 sessions, JS took 58.991 vs Rust 92.410 ms. Keep JS for that path. Tag timing varied across runs, including 33.890 vs 35.580 ms in the last run. Recovery remained slower at 505.573 vs 595.679 ms. The full 200-profile worker queue matched all original results in a single 5273.87 vs 2451.46 ms comparison.
+
+### What is available to users
+
+Only storage reporting crosses the native boundary today. The other Rust libraries run in isolation in the comparison harness. The packaged builds retain the JS default. Switching on the storage pilot does not move field edits, cookie data, writes, encryption, listeners or browser management into a new process. The Rust package includes no test executables. Disable the pilot by unsetting JOZMOZ_RUST_STORAGE and restarting. The original npm run dist and dist:portable still allow a JS-only build. Never run two managers against the same data root.
+
+### Verification
+
+- 38/38 Node tests with REQUIRE_RUST=1, 11/11 Rust tests. No documentation tests available. All-target and all-feature checks, fmt check and Clippy with warnings denied passed. The workspace forbids unsafe code and has no external Rust packages.
+- The original manager interface, preload, new-tab assets and Android sources match f6d8a95. The original main checkout retains its uncommitted changes.
+- Windows x64 Electron 45.7.0, electron-builder 26.18.0 and Rust GNU. Both installer and portable archives yielded the exact tested app.asar and jozmoz-worker.exe bytes. The archive reader reports trailing data around embedded 7z payloads. Direct byte comparison verified contents. Checked UI asset bytes, seed-only data, package version and worker responses.
+- The unpacked Windows manager ran with fresh user-data and portable roots. Its renderer started one packaged worker with the synthetic profile path. The initial test's CloseMainWindow call missed the hidden window. The revised test sent WM_CLOSE only to the fixture manager, observed exit 0 and confirmed the worker exited.
+- No certificate was configured. No installation, upgrade, real browser launch, live profile migration, exhaustive screenshot comparison, PGO or branch coverage measurement was performed. Android phase 8 remains pending. Do not infer a rollout decision from the microbenchmarks.
+
+### Reproduce in the migration worktree
+
+```powershell
+$env:RUSTUP_TOOLCHAIN = 'stable-x86_64-pc-windows-gnu'
+npm.cmd ci
+cargo fmt --all -- --check
+cargo check --workspace --all-features --all-targets --locked
+cargo test --workspace --all-features --all-targets --locked
+cargo test --workspace --doc --locked
+cargo clippy --workspace --all-features --all-targets --locked -- -D warnings
+cargo build --release --locked
+cargo build --release --locked --example compare
+$env:REQUIRE_RUST = '1'
+node --test --test-reporter=spec
+node migration/fields.js
+node migration/compare.js
+node migration/bench.js 50 --compare
+node migration/electron.js
+npm.cmd run dist:rust
+node migration/verify-package.js
+& .\migration\smoke.ps1
+```
+
+Set JOZMOZ_7ZA to electron-builder’s trusted local 7za.exe before verify-package.js for embedded payload comparisons. The command also checks the unpacked archive and launches the packaged helper on synthetic data.
+
+| File in dist/rust | SHA-256 |
+|---|---|
+| Private Browser Pro Setup 3.0.2.exe | 432F017321143C1E18DFCE55A78320FE216593CF76604A7D6CC0BEA148099538 |
+| Private Browser Pro 3.0.2.exe | BBCCC5C1A91CEE497F114D46DDEE4B189D3B22B0D3F2ABC127F595D414F9C956 |

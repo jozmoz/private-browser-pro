@@ -6,6 +6,7 @@
   "scripts": {
     "start": "electron .",
     "dist": "electron-builder",
+    "dist:rust": "cargo build --release --locked --bin jozmoz-worker && electron-builder --config migration/windows.cjs --win nsis portable --x64",
     "dist:portable": "electron-builder --win portable"
   },
   "keywords": [
@@ -46,6 +47,7 @@
     },
     "files": [
       "main.js",
+      "storage-worker.js",
       "preload.js",
       "renderer.js",
       "index.html",

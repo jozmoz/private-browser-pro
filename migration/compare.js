@@ -42,3 +42,10 @@ const flag = b => b ? '1':'0';
 compare('local',50000,()=>hosts.map(h=>flag(api.isAllowedApiHostHeader(h,39145))).join('')+addrs.map(h=>flag(api.isLocalAddress(h))).join(''));
 const iterations = [0,9999,10000,210000,1000000,1000001];
 compare('header',50000,()=>iterations.map(n=>flag(api.validBundleParameters({kdf:'pbkdf2-sha256',iterations:n},16,12,16))).join(''));
+const names = ['9.9.8.100','11.10.2.3','11.2.4.5','22.0','90.0.0.1x'];
+compare('versions',30000,()=>names.filter(name=>/^\d+\.\d+\.\d+\.\d+$/.test(name)).sort(api.compareDottedVersionsDesc)[0]);
+const sessions = Array.from({length:200},(_,i)=>({profileId:'p'+(i%20)}));
+compare('sessions',5000,()=>{
+  const {running,counts}=api.snapshotRecords(sessions);
+  return running.map(id=>id+'='+counts[id]).join(',');
+});

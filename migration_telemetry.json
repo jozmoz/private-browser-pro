@@ -17,13 +17,13 @@
     "pgo_bench": 0.0
   },
   "story": {
-    "headline": "",
-    "intro": "",
-    "ch1_narrative": "",
-    "ch2_narrative": "",
-    "ch3_narrative": "",
-    "ch4_narrative": "",
-    "ch5_narrative": ""
+    "headline": "jozmoz Windows storage pilot",
+    "intro": "I verified storage reports using temporary profiles and kept the original backend available.",
+    "ch1_narrative": "I isolated the working tree and narrowed cache cleanup.",
+    "ch2_narrative": "I added regression tests before porting modules.",
+    "ch3_narrative": "I measured JS, JS worker threads and Rust in paired trials.",
+    "ch4_narrative": "The live writer and credential handling stay with Electron.",
+    "ch5_narrative": "Recovery and session counts did not justify a switch. See PORTING.md for paired figures and limitations."
   },
   "census": {
     "before": {
@@ -42,19 +42,19 @@
       "latent_bugs_found": 0
     },
     "after": {
-      "scanned": false,
-      "files": 0,
-      "code_loc": 0,
-      "comment_loc": 0,
-      "comment_pct": null,
-      "max_file_loc": 0,
-      "avg_file_loc": 0,
-      "files_under_400_pct": null,
+      "scanned": true,
+      "files": 8,
+      "code_loc": 669,
+      "comment_loc": 17,
+      "comment_pct": 2.5,
+      "max_file_loc": 147,
+      "avg_file_loc": 86,
+      "files_under_400_pct": 100.0,
       "doc_tests": 0,
-      "max_nesting_depth": null,
-      "avg_fn_loc": null,
-      "unsafe_blocks": null,
-      "forbid_unsafe": false,
+      "max_nesting_depth": 6,
+      "avg_fn_loc": 16,
+      "unsafe_blocks": 0,
+      "forbid_unsafe": true,
       "branch_coverage_pct": null,
       "clippy_warnings": 0
     }
@@ -130,9 +130,36 @@
       "clippy_warnings": 0,
       "failures_summary": "none",
       "fix_applied": "Phase 6 verified"
+    },
+    {
+      "iteration": 8,
+      "total": 49,
+      "passed": 49,
+      "failed": 0,
+      "coverage_pct": null,
+      "clippy_warnings": 0,
+      "failures_summary": "none",
+      "fix_applied": "Session and version helpers tested"
     }
   ],
-  "parity_iterations": [],
+  "parity_iterations": [
+    {
+      "iteration": 1,
+      "seeds_tested": 139,
+      "seeds_passed": 139,
+      "max_abs_error": "0",
+      "divergence_cause": "none",
+      "fix_applied": "Field comparisons"
+    },
+    {
+      "iteration": 2,
+      "seeds_tested": 200,
+      "seeds_passed": 200,
+      "max_abs_error": "0",
+      "divergence_cause": "none",
+      "fix_applied": "Full synthetic profile queue"
+    }
+  ],
   "benchmarks": [
     {
       "stage": "legacy_baseline",
@@ -141,6 +168,14 @@
       "peak_rss_mb": 57.18,
       "speedup": 1.0,
       "notes": "50 profiles JS warm median, host peak only"
+    },
+    {
+      "stage": "safe_rust",
+      "label": "2. Initial Safe Rust Port (Idiomatic)",
+      "wall_time_ms": 606.21,
+      "peak_rss_mb": 71.5,
+      "speedup": 1.86,
+      "notes": "50 profiles. Host peak only shared by three backends in paired run. See PORTING.md for actual application peaks and paired JS median."
     }
   ],
   "time_buckets": [],

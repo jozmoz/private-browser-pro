@@ -101,6 +101,31 @@ fn main() {
                 })
                 .collect()
         }),
+        "versions" => measure(n, || {
+            jozmoz::lifecycle::newest(black_box([
+                "9.9.8.100",
+                "11.10.2.3",
+                "11.2.4.5",
+                "22.0",
+                "90.0.0.1x",
+            ]))
+            .unwrap()
+            .to_owned()
+        }),
+        "sessions" => {
+            let records: Vec<_> = (0..200).map(|i| format!("p{}", i % 20)).collect();
+            let ids: Vec<_> = records
+                .iter()
+                .map(|s| jozmoz::ProfileId::parse(s).unwrap())
+                .collect();
+            measure(n, || {
+                jozmoz::lifecycle::snapshot(black_box(ids.iter().copied()))
+                    .iter()
+                    .map(|(name, count)| format!("{name}={count}"))
+                    .collect::<Vec<_>>()
+                    .join(",")
+            });
+        }
         _ => panic!("unexpected comparison"),
     }
 }

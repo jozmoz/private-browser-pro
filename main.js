@@ -1924,8 +1924,12 @@ const running = new Map();
 let mainWindow = null;
 
 function runningSnapshot() {
+  return snapshotRecords(running.values());
+}
+
+function snapshotRecords(records) {
   const counts = {};
-  for (const rec of running.values()) {
+  for (const rec of records) {
     counts[rec.profileId] = (counts[rec.profileId] || 0) + 1;
   }
   return { running: Object.keys(counts), counts };
@@ -5214,6 +5218,7 @@ if (typeof module !== 'undefined' && module.exports) {
     findChromiumBinary,
     discoverBrowsers,
     detectBrowserBinaryInfo,
+    detectVersionFromDirectory, compareDottedVersionsDesc, snapshotRecords,
     getActiveEngineVersion,
     loadProfiles,
     saveProfiles,
