@@ -4335,30 +4335,32 @@ function clearProfileCacheCore(profileId) {
     return { ok: false, clearedBytes: 0, error: 'PROFILE_RUNNING' };
   }
   ensureDataDir();
-  const profileDir = path.join(PROFILES_STORAGE_DIR, profileId);
-  if (!fs.existsSync(profileDir)) return { ok: true, clearedBytes: 0 };
-  if (!isPathContainedInRealRoot(profileDir, PROFILES_STORAGE_DIR)) {
-    return { ok: false, clearedBytes: 0, error: 'SYMLINK_CONTAINMENT_BLOCKED' };
-  }
-
-  const cacheDirs = [
-    path.join(profileDir, 'Default', 'Cache'),
-    path.join(profileDir, 'Default', 'Code Cache'),
-    path.join(profileDir, 'Default', 'GPUCache'),
-    path.join(profileDir, 'Default', 'Media Cache'),
-    path.join(profileDir, 'Default', 'DawnGraphiteCache'),
-    path.join(profileDir, 'Default', 'DawnWebGPUCache'),
-    path.join(profileDir, 'Default', 'Service Worker', 'CacheStorage'),
-    path.join(profileDir, 'GrShaderCache'),
-    path.join(profileDir, 'ShaderCache'),
-    path.join(profileDir, 'GraphiteDawnCache')
-  ];
-
+  const base = path.join(PROFILES_STORAGE_DIR, profileId, 'Default');
+  const blocked = { ok: false, clearedBytes: 0, error: 'SYMLINK_CONTAINMENT_BLOCKED' };
+  const targets = [];
   let clearedBytes = 0;
-  for (const target of cacheDirs) {
-    if (!isSafeDirToDelete(target) || !fs.existsSync(target)) continue;
-    clearedBytes += getDirSizeBytes(target);
-    safeRmSessionDir(target);
+  try {
+    // Validate the storage root too. A junction there redirects every child.
+    if (fs.lstatSync(PROFILES_STORAGE_DIR).isSymbolicLink()) return blocked;
+    for (const name of ['Cache', 'Code Cache', 'GPUCache']) {
+      const target = path.join(base, name);
+      if (!isPathContainedInRealRoot(target, PROFILES_STORAGE_DIR)) return blocked;
+      const stat = fs.lstatSync(target, { throwIfNoEntry: false });
+      if (!stat) continue;
+      if (!stat.isDirectory() || stat.isSymbolicLink()) return blocked;
+      targets.push(target);
+    }
+    for (const target of targets) {
+      const bytes = getDirSizeBytes(target);
+      if (!isPathContainedInRealRoot(target, PROFILES_STORAGE_DIR)) {
+        return { ...blocked, clearedBytes };
+      }
+      fs.rmSync(target, { recursive: true, maxRetries: 3, retryDelay: 200 });
+      if (fs.lstatSync(target, { throwIfNoEntry: false })) throw new Error('CACHE_REMAINS');
+      clearedBytes += bytes;
+    }
+  } catch {
+    return { ok: false, clearedBytes, error: 'CACHE_CLEAR_FAILED' };
   }
   appendAuditLog('profile.clear_cache', { targetId: profileId, details: `Cleared ${clearedBytes} bytes` });
   return { ok: true, clearedBytes };

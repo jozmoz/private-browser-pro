@@ -1,0 +1,106 @@
+{
+  "project_name": "jozmoz",
+  "legacy_language": "JavaScript",
+  "user": "developer",
+  "model": null,
+  "source_url": "",
+  "scope_summary": "",
+  "started_at_epoch": 1797140441.3240516,
+  "completed_at": null,
+  "_active_bucket": null,
+  "_bucket_seconds": {
+    "discovery": 0.0,
+    "blueprint": 0.0,
+    "rewrite": 0.0,
+    "test_heal": 0.0,
+    "parity": 0.0,
+    "pgo_bench": 0.0
+  },
+  "story": {
+    "headline": "",
+    "intro": "",
+    "ch1_narrative": "",
+    "ch2_narrative": "",
+    "ch3_narrative": "",
+    "ch4_narrative": "",
+    "ch5_narrative": ""
+  },
+  "census": {
+    "before": {
+      "scanned": false,
+      "files": 0,
+      "code_loc": 0,
+      "comment_loc": 0,
+      "comment_pct": null,
+      "max_file_loc": 0,
+      "avg_file_loc": 0,
+      "files_under_400_pct": null,
+      "doc_tests": 0,
+      "max_nesting_depth": null,
+      "avg_fn_loc": null,
+      "hazards_count": null,
+      "latent_bugs_found": 0
+    },
+    "after": {
+      "scanned": false,
+      "files": 0,
+      "code_loc": 0,
+      "comment_loc": 0,
+      "comment_pct": null,
+      "max_file_loc": 0,
+      "avg_file_loc": 0,
+      "files_under_400_pct": null,
+      "doc_tests": 0,
+      "max_nesting_depth": null,
+      "avg_fn_loc": null,
+      "unsafe_blocks": null,
+      "forbid_unsafe": false,
+      "branch_coverage_pct": null,
+      "clippy_warnings": null
+    }
+  },
+  "opportunities": [],
+  "test_iterations": [
+    {
+      "iteration": 1,
+      "total": 4,
+      "passed": 1,
+      "failed": 3,
+      "coverage_pct": null,
+      "clippy_warnings": null,
+      "failures_summary": "Cache scope, junction, failed removal",
+      "fix_applied": "Prevalidate exact paths and verify removal"
+    },
+    {
+      "iteration": 2,
+      "total": 27,
+      "passed": 27,
+      "failed": 0,
+      "coverage_pct": null,
+      "clippy_warnings": null,
+      "failures_summary": "none",
+      "fix_applied": "Cache boundary verified"
+    }
+  ],
+  "parity_iterations": [],
+  "benchmarks": [
+    {
+      "stage": "legacy_baseline",
+      "label": "1. Legacy Baseline Binary",
+      "wall_time_ms": 1130.0,
+      "peak_rss_mb": 57.18,
+      "speedup": 1.0,
+      "notes": "50 profiles JS warm median, host peak only"
+    }
+  ],
+  "time_buckets": [],
+  "scorecard": [],
+  "roi": {},
+  "spotlight": {
+    "explanation": "",
+    "legacy_file": "",
+    "legacy_code": "",
+    "rust_file": "",
+    "rust_code": ""
+  }
+}
