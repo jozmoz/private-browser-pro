@@ -4097,6 +4097,12 @@ function exportVaultBundleCore(password, options = {}) {
   };
 }
 
+function validBundleParameters(envelope, saltLength, ivLength, tagLength) {
+  return saltLength === 16 && ivLength === 12 && tagLength === 16 &&
+    envelope.kdf === 'pbkdf2-sha256' && Number.isInteger(envelope.iterations) &&
+    envelope.iterations >= 10000 && envelope.iterations <= 1000000;
+}
+
 function importVaultBundleCore(password, bundleInput = {}) {
   if (typeof password !== 'string' || password.length < 4 || password.length > 256) {
     return { ok: false, importedProfiles: 0, importedProxies: 0, error: 'PASSWORD_TOO_SHORT' };
@@ -4135,9 +4141,7 @@ function importVaultBundleCore(password, bundleInput = {}) {
     const salt = Buffer.from(String(envelope.salt || ''), 'base64');
     const iv = Buffer.from(String(envelope.iv || ''), 'base64');
     const tag = Buffer.from(String(envelope.tag || ''), 'base64');
-    if (salt.length !== 16 || iv.length !== 12 || tag.length !== 16 ||
-        envelope.kdf !== 'pbkdf2-sha256' || !Number.isInteger(envelope.iterations) ||
-        envelope.iterations < 10000 || envelope.iterations > 1000000) {
+    if (!validBundleParameters(envelope, salt.length, iv.length, tag.length)) {
       return { ok: false, importedProfiles: 0, importedProxies: 0, error: 'INVALID_BUNDLE_FORMAT' };
     }
     const iterations = envelope.iterations;
@@ -5253,6 +5257,7 @@ if (typeof module !== 'undefined' && module.exports) {
     bulkDeleteProfilesCore,
     bulkLaunchProfilesCore,
     bulkStopProfilesCore,
+    isAllowedApiHostHeader, isLocalAddress, validBundleParameters,
     getApiStatusCore,
     configureApiCore,
     rotateApiTokenCore,

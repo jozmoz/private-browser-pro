@@ -64,6 +64,43 @@ fn main() {
             print!("{}", fs::read_to_string(dir.join("profiles.json")).unwrap());
             fs::remove_dir_all(dir).unwrap();
         }
+        "local" => measure(n, || {
+            use jozmoz::policy::{allowed_host, local_address};
+            let hosts = [
+                " localhost:39145 ",
+                "127.0.0.1:39145",
+                "LOCALHOST:39145",
+                "localhost:39146",
+                "[::1]:39145",
+                "localhost:039145",
+                "example.test:39145",
+            ];
+            let addrs = ["::1", "127.0.0.1", "::ffff:127.0.0.1", "127.0.0.2"];
+            hosts
+                .iter()
+                .map(|h| allowed_host(black_box(h), 39145))
+                .chain(addrs.iter().map(|h| local_address(black_box(h))))
+                .map(|b| if b { '1' } else { '0' })
+                .collect()
+        }),
+        "header" => measure(n, || {
+            [0, 9999, 10000, 210000, 1000000, 1000001]
+                .iter()
+                .map(|&n| {
+                    if jozmoz::policy::bundle_parameters(
+                        black_box("pbkdf2-sha256"),
+                        black_box(n),
+                        16,
+                        12,
+                        16,
+                    ) {
+                        '1'
+                    } else {
+                        '0'
+                    }
+                })
+                .collect()
+        }),
         _ => panic!("unexpected comparison"),
     }
 }

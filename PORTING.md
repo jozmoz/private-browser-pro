@@ -35,3 +35,7 @@ The Rust library serializes normalized Netscape exports and parses string tags. 
 ## Phase 5
 
 Recovery runs offline only. The Rust Store accepts host-validated bytes for profiles and proxies. It uses exclusive temp files, sync before rename, backup priority, descending UTF-16 order and a host validation callback. Synthetic failed writes, no valid candidates, corruption, new and old backup priority and reopening in JS are covered. 34 Node and 7 Rust tests passed. Initial 30 save/recover cycles measured JS 459.064 ms, Rust 594.129 ms (+29.4%). This is a workflow comparison with different validation and flush costs, not equivalent durability. Do not switch the production writer. Existing encrypted backups, bundle rollback and single writer remain under Electron.
+
+## Phase 6
+
+Rust policy functions validate loopback address and host, plus decoded bundle dimensions and KDF bounds. Host agreement checked against fixed cases including invalid requests. 36 Node and 9 Rust tests passed. In 50,000 batches including string result construction, local checks took JS 78.907 ms vs Rust 18.991 ms. Bundle parameter checks took 15.774 vs 6.440 ms. The worker has no credential or network operations. The original listener, authorization, KDF, authenticated encryption, OS storage and bundle transaction remain authoritative. No cryptographic speedup is claimed.

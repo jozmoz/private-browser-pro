@@ -76,5 +76,6 @@ mod tests {
 }
 
 pub mod codec;
+pub mod policy;
 pub mod recovery;
 pub mod storage;
