@@ -1,0 +1,8 @@
+[package]
+name = "jozmoz"
+version = "3.0.2"
+edition = "2024"
+publish = false
+
+[lints]
+workspace = true

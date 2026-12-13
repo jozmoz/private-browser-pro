@@ -5193,6 +5193,7 @@ if (typeof module !== 'undefined' && module.exports) {
     validateBridgeTargetAsync,
     validateExtensionDir,
     getProfileStorageInfoCore,
+    isValidProfileId, cleanName, cleanGroup,
     clearProfileCacheCore,
     parseCookiesInput,
     serializeCookiesOutput,

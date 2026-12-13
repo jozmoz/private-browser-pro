@@ -56,7 +56,7 @@
       "unsafe_blocks": null,
       "forbid_unsafe": false,
       "branch_coverage_pct": null,
-      "clippy_warnings": null
+      "clippy_warnings": 0
     }
   },
   "opportunities": [],
@@ -80,6 +80,16 @@
       "clippy_warnings": null,
       "failures_summary": "none",
       "fix_applied": "Cache boundary verified"
+    },
+    {
+      "iteration": 3,
+      "total": 30,
+      "passed": 30,
+      "failed": 0,
+      "coverage_pct": null,
+      "clippy_warnings": 0,
+      "failures_summary": "none",
+      "fix_applied": "Quoted PowerShell separator for Clippy"
     }
   ],
   "parity_iterations": [],
