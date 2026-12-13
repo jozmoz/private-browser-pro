@@ -90,6 +90,16 @@
       "clippy_warnings": 0,
       "failures_summary": "none",
       "fix_applied": "Quoted PowerShell separator for Clippy"
+    },
+    {
+      "iteration": 4,
+      "total": 36,
+      "passed": 36,
+      "failed": 0,
+      "coverage_pct": null,
+      "clippy_warnings": 0,
+      "failures_summary": "none",
+      "fix_applied": "Storage worker and IPC parity"
     }
   ],
   "parity_iterations": [],

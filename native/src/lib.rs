@@ -74,3 +74,5 @@ mod tests {
         assert_eq!(clean_group("\u{feff}a\0b "), vec![97, 98]);
     }
 }
+
+pub mod storage;

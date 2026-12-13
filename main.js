@@ -3744,6 +3744,7 @@ if (app && typeof app.requestSingleInstanceLock === 'function') {
     });
 
     app.on('before-quit', () => {
+      closeStorageWorker();
       try { stopAllSync(); } catch { }
       try { stopAutomationApiServer(); } catch { }
       cleanStaleSessions();
@@ -3997,6 +3998,7 @@ function unlockVaultCore(password) {
 }
 
 function lockVaultCore() {
+  closeStorageWorker();
   if (!isVaultConfigured()) {
     return { ok: false, locked: false, error: 'VAULT_NOT_CONFIGURED' };
   }
@@ -4269,6 +4271,39 @@ function getDirSizeBytes(targetPath) {
     }
   } catch { }
   return total;
+}
+
+let storageWorker;
+function closeStorageWorker() {
+  storageWorker?.close();
+  storageWorker = undefined;
+}
+
+async function profileStorageInfo(e, id) {
+  if (process.env.JOZMOZ_RUST_STORAGE !== '1' || process.platform !== 'win32') {
+    return getProfileStorageInfoCore(id);
+  }
+  if (!isValidProfileId(id)) return { ok: false, error: 'INVALID_ID' };
+  ensureDataDir();
+  const root = PROFILES_STORAGE_DIR;
+  const authorized = () => isTrustedSender(e) && !isVaultLocked() && root === PROFILES_STORAGE_DIR;
+  if (!storageWorker || storageWorker.closed) {
+    storageWorker = require('./storage-worker').createWorker(root);
+  }
+  const current = storageWorker;
+  try {
+    const report = await current.info(id);
+    if (!authorized() || current !== storageWorker) return { ok: false, error: 'VAULT_LOCKED' };
+    return report;
+  } catch (err) {
+    if (!authorized() || current !== storageWorker) return { ok: false, error: 'VAULT_LOCKED' };
+    if (err.message === 'WORKER_UNAVAILABLE' &&
+        !fs.lstatSync(root).isSymbolicLink() &&
+        isPathContainedInRealRoot(path.join(root, id, 'Default'), root)) {
+      return getProfileStorageInfoCore(id);
+    }
+    return { ok: false, error: 'STORAGE_READ_FAILED' };
+  }
 }
 
 function getProfileStorageInfoCore(profileId) {
@@ -5411,7 +5446,7 @@ if (ipcMain && typeof ipcMain.handle === 'function') {
   ipcMain.handle('profile:storageInfo', (e, id) => {
     if (!isTrustedSender(e)) return { ok: false, error: 'UNAUTHORIZED' };
     if (isVaultLocked()) return { ok: false, error: 'VAULT_LOCKED' };
-    return getProfileStorageInfoCore(String(id || ''));
+    return profileStorageInfo(e, String(id || ''));
   });
 
   ipcMain.handle('profile:clearCache', (e, id) => {
