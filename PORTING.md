@@ -27,3 +27,7 @@ All 31 Node tests plus an additional IPC test and 4 Rust tests passed. Native Wi
 | Rust | 606.206 | 665.223 | 0.894 |
 
 One-profile medians were 25.935, 26.137 and 13.702 ms respectively. The separate Node-only resources probe showed 55,296 vs 60,536 KiB summed peaks (+9.5%). In the actual Electron manager with disposable roots, node migration/electron.js exercised 100 renderer calls, 2335.1 vs 1286.1 ms. Main plus helper CPU 2375 vs 1406.9 ms. Sum of process peak working sets 388,780 vs 379,532 KiB. These sums are upper bounds, not simultaneous peaks. The host varies between launches. Keep the pilot opt-in until more packaged and long-running measurements.
+
+## Phase 4
+
+The Rust library serializes normalized Netscape exports and parses string tags. JSON, data normalization, cookie import and live secret handling stay on JS. No cookie values enter the storage helper. 33 Node and 6 Rust tests passed. cargo build --release --example compare --locked and node migration/compare.js compared exact outputs. For 100 exports of 1,000 synthetic records, JS took 61.144 ms vs Rust 31.740 ms. For 10,000 tag parses including output joining, 28.284 vs 22.751 ms. These are isolated compute loops, not IPC timings.

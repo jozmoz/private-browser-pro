@@ -5228,7 +5228,7 @@ if (typeof module !== 'undefined' && module.exports) {
     validateBridgeTargetAsync,
     validateExtensionDir,
     getProfileStorageInfoCore,
-    isValidProfileId, cleanName, cleanGroup,
+    isValidProfileId, cleanName, cleanGroup, cleanTags,
     clearProfileCacheCore,
     parseCookiesInput,
     serializeCookiesOutput,
