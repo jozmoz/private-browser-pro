@@ -4,18 +4,10 @@
   "user": "developer",
   "model": null,
   "source_url": "",
-  "scope_summary": "",
+  "scope_summary": "Opt-in storage pilot. Refer to PORTING.md for benchmark scope and limitations.",
   "started_at_epoch": 1797140441.3240516,
-  "completed_at": null,
+  "completed_at": "2026-12-13 06:00 UTC",
   "_active_bucket": null,
-  "_bucket_seconds": {
-    "discovery": 0.0,
-    "blueprint": 0.0,
-    "rewrite": 0.0,
-    "test_heal": 0.0,
-    "parity": 0.0,
-    "pgo_bench": 0.0
-  },
   "story": {
     "headline": "jozmoz Windows storage pilot",
     "intro": "I verified storage reports using temporary profiles and kept the original backend available.",
@@ -49,7 +41,7 @@
       "comment_pct": 2.5,
       "max_file_loc": 147,
       "avg_file_loc": 86,
-      "files_under_400_pct": 100.0,
+      "files_under_400_pct": 100,
       "doc_tests": 0,
       "max_nesting_depth": 6,
       "avg_fn_loc": 16,
@@ -164,9 +156,9 @@
     {
       "stage": "legacy_baseline",
       "label": "1. Legacy Baseline Binary",
-      "wall_time_ms": 1130.0,
+      "wall_time_ms": 1130,
       "peak_rss_mb": 57.18,
-      "speedup": 1.0,
+      "speedup": 1,
       "notes": "50 profiles JS warm median, host peak only"
     },
     {
@@ -178,14 +170,36 @@
       "notes": "50 profiles. Host peak only shared by three backends in paired run. See PORTING.md for actual application peaks and paired JS median."
     }
   ],
-  "time_buckets": [],
-  "scorecard": [],
-  "roi": {},
   "spotlight": {
     "explanation": "",
     "legacy_file": "",
     "legacy_code": "",
     "rust_file": "",
     "rust_code": ""
+  },
+  "paired_storage": {
+    "profiles": 50,
+    "trials": 30,
+    "median_ms": {
+      "js": 1255.3,
+      "thread": 1258.514,
+      "rust": 606.206
+    },
+    "p95_ms": {
+      "js": 1391.437,
+      "thread": 1406.992,
+      "rust": 665.223
+    }
+  },
+  "electron_probe": {
+    "calls": 100,
+    "elapsed_ms": {
+      "js": 2335.0631,
+      "rust": 1286.0969
+    },
+    "summed_peak_kib": {
+      "js": 388780,
+      "rust": 379532
+    }
   }
 }
