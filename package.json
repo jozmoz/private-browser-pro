@@ -5,9 +5,10 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder",
+    "native": "cargo build --release --locked --bin jozmoz-worker",
+    "dist": "npm run native && electron-builder",
     "dist:rust": "cargo build --release --locked --bin jozmoz-worker && electron-builder --config migration/windows.cjs --win nsis portable --x64",
-    "dist:portable": "electron-builder --win portable"
+    "dist:portable": "npm run native && electron-builder --win portable"
   },
   "keywords": [
     "anti-detect",
@@ -28,6 +29,7 @@
       "output": "dist"
     },
     "extraResources": [
+      { "from": "target/release/jozmoz-worker.exe", "to": "jozmoz-worker.exe" },
       { "from": "jozmoz.ico", "to": "jozmoz.ico" },
       { "from": "assets/icon.ico", "to": "assets/icon.ico" },
       { "from": "data/profiles.seed.json", "to": "data/profiles.seed.json" }
@@ -48,6 +50,7 @@
     "files": [
       "main.js",
       "storage-worker.js",
+      "bandwidth.js",
       "preload.js",
       "renderer.js",
       "index.html",

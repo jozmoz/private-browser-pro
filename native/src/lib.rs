@@ -75,6 +75,7 @@ mod tests {
     }
 }
 
+pub mod bandwidth;
 pub mod codec;
 pub mod lifecycle;
 pub mod policy;

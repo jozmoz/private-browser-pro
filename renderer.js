@@ -278,7 +278,12 @@
       toolsMenu: 'Tools',
       tabGeneral: 'General & Storage',
       tabFingerprint: 'Identity & Hardware',
-      tabProxy: 'Proxy Tunnel',
+      tabProxy: 'Network',
+      bandwidthTitle: 'Web speed limits',
+      downloadLimit: 'Download (KiB/s)',
+      uploadLimit: 'Upload (KiB/s)',
+      bandwidthHint: 'Shared across tabs from the next launch, with or without a proxy. Blank or 0 means unlimited. 1024 KiB/s = 1 MiB/s.',
+      invalidBandwidth: 'Enter a whole number from 0 to 1,048,576 KiB/s.',
       tabExtensions: 'Extensions & Cookies',
       tabActivity: 'Activity Timeline',
       menuCookies: 'Cookies (Import/Export)',
@@ -561,7 +566,12 @@
       toolsMenu: 'ابزارها',
       tabGeneral: 'عمومی و ذخیره‌سازی',
       tabFingerprint: 'هویت و سخت‌افزار',
-      tabProxy: 'تونل پروکسی',
+      tabProxy: 'شبکه',
+      bandwidthTitle: 'محدودیت سرعت وب',
+      downloadLimit: 'دانلود (KiB/s)',
+      uploadLimit: 'آپلود (KiB/s)',
+      bandwidthHint: 'از اجرای بعدی بین همهٔ تب‌ها مشترک است، با پروکسی یا بدون آن. صفر یا کادر خالی یعنی نامحدود. ۱۰۲۴ کیبی‌بایت برابر یک مبی‌بایت است.',
+      invalidBandwidth: 'عدد صحیح بین ۰ و ۱٬۰۴۸٬۵۷۶ وارد کنید.',
       tabExtensions: 'افزونه‌ها و کوکی',
       tabActivity: 'تاریخچه فعالیت',
       menuCookies: 'مدیریت کوکی‌ها (JSON/Netscape)',
@@ -765,6 +775,10 @@
     NO_BROWSER: {
       en: 'Dedicated jozmoz browser engine is not installed yet. Please download it first.',
       fa: 'موتور اختصاصی مرورگر jozmoz نصب نشده است. لطفاً ابتدا آن را دانلود کنید.'
+    },
+    BANDWIDTH_UNAVAILABLE: {
+      en: 'Could not start the speed limiter. The profile was not launched.',
+      fa: 'محدودکنندهٔ سرعت در دسترس نیست. پروفایل اجرا نشد.'
     },
     ALREADY_RUNNING: {
       en: 'This profile is already running.',
@@ -1992,6 +2006,9 @@
 
     setSelectedColor((profile && profile.color) || COLORS[Math.floor(Math.random() * COLORS.length)]);
 
+    var caps = (profile && profile.bandwidth) || {};
+    $('downloadLimit').value = caps.download || '';
+    $('uploadLimit').value = caps.upload || '';
     var saveCheck = $('profileSaveData');
     if (saveCheck) saveCheck.checked = profile ? (profile.saveData !== false) : true;
     var tagsInput = $('profileTags');
@@ -2128,6 +2145,21 @@
       cleanUrls.push(normU);
     }
 
+    var bandwidth = {};
+    for (var direction of ['download', 'upload']) {
+      var control = $(direction + 'Limit');
+      var value = control.value.trim().replace(/[۰-۹٠-٩]/g, function (digit) {
+        return String(digit.charCodeAt(0) & 15);
+      });
+      if (!/^\d*$/.test(value) || Number(value) > 1048576) {
+        switchModalTab('tabProxy');
+        control.focus();
+        toast(t('invalidBandwidth'), 'error');
+        return;
+      }
+      bandwidth[direction] = Number(value);
+    }
+
     var proxyObj = null;
     var proxyEnabled = $('proxyEnabled').checked;
     if (proxyEnabled) {
@@ -2237,6 +2269,7 @@
       startupUrls: cleanUrls,
       customExtensions: state.editingExtensions.slice(),
       saveData: saveData,
+      bandwidth: bandwidth,
       tags: tags,
       notes: notes,
       proxy: proxyObj,

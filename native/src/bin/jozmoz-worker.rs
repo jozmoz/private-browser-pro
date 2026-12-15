@@ -46,6 +46,16 @@ fn reply(root: &StorageRoot, request: &str) -> Option<String> {
 
 fn main() -> io::Result<()> {
     let arg = env::args_os().nth(1).ok_or(io::ErrorKind::InvalidInput)?;
+    if arg == "--bandwidth" {
+        let mut args = env::args().skip(2);
+        let mut number = || {
+            args.next()
+                .and_then(|v| v.parse::<u64>().ok())
+                .ok_or(io::ErrorKind::InvalidInput)
+        };
+        let port = u16::try_from(number()?).map_err(|_| io::ErrorKind::InvalidInput)?;
+        return jozmoz::bandwidth::serve(port, number()?, number()?);
+    }
     let root = StorageRoot::open(PathBuf::from(arg))?;
     let mut input = io::stdin().lock();
     let mut output = io::stdout().lock();

@@ -38,6 +38,18 @@ test('storage IPC preserves trusted sender, fallback, lock and cancellation', as
   process.env.JOZMOZ_RUST_STORAGE = '1';
   assert.equal((await invoke({},'p')).error,'UNAUTHORIZED');
   assert.deepEqual(await invoke(e,'p'),original);
+  const limits = {download:128,upload:32};
+  const created = await handlers.get('profiles:create')(e,{name:'Limit test',bandwidth:limits});
+  assert.deepEqual(created.bandwidth,limits);
+  const clone = await handlers.get('profiles:clone')(e,created.id);
+  assert.deepEqual(clone.bandwidth,limits);
+  const next = {download:0,upload:256};
+  await handlers.get('profiles:update')(e,created.id,{bandwidth:next});
+  assert.deepEqual(api.loadProfiles().find(p=>p.id===created.id).bandwidth,next);
+  const exported = api.exportVaultBundleCore('synthetic-fixture');
+  assert.equal(exported.ok,true);
+  assert.equal(api.importVaultBundleCore('synthetic-fixture',{bundleBase64:exported.bundleBase64,merge:false}).ok,true);
+  assert.deepEqual(api.loadProfiles().find(p=>p.id===created.id).bandwidth,next);
   assert.equal(api.setVaultPasswordCore('synthetic-test-password').ok,true);
   const pending = invoke(e,'p');
   api.lockVaultCore();

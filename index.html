@@ -399,7 +399,7 @@
         <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2 3.5 5.5V11q0 7 8.5 11 8.5-4 8.5-11V5.5ZM8 12l3 3 5-6"/></svg> <span data-i18n="tabFingerprint">Identity &amp; Hardware</span>
       </button>
       <button type="button" class="modal-tab-btn" data-tab="tabProxy" role="tab" aria-selected="false" tabindex="-1">
-        <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM2 12h20M12 2c-5 5-5 15 0 20 5-5 5-15 0-20Z"/></svg> <span data-i18n="tabProxy">Proxy Tunnel</span>
+        <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM2 12h20M12 2c-5 5-5 15 0 20 5-5 5-15 0-20Z"/></svg> <span data-i18n="tabProxy">Network</span>
       </button>
       <button type="button" class="modal-tab-btn" data-tab="tabExtensions" role="tab" aria-selected="false" tabindex="-1">
         <svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2 2 7v10l10 5 10-5V7ZM2 7l10 5 10-5M12 12v10M7 4.5l10 5"/></svg> <span data-i18n="tabExtensions">Extensions &amp; Cookies</span>
@@ -686,6 +686,20 @@
 
         <!-- TAB 3: Proxy Settings -->
         <div id="tabProxy" class="tab-pane" role="tabpanel" hidden>
+          <div class="form-section bandwidth-section">
+            <div class="section-title" data-i18n="bandwidthTitle">Speed limits</div>
+            <div class="fields-row">
+              <div class="field col-half">
+                <label for="downloadLimit" data-i18n="downloadLimit">Download (KiB/s)</label>
+                <input type="text" inputmode="numeric" maxlength="10" id="downloadLimit" dir="ltr" autocomplete="off" placeholder="0" aria-describedby="bandwidthHint">
+              </div>
+              <div class="field col-half">
+                <label for="uploadLimit" data-i18n="uploadLimit">Upload (KiB/s)</label>
+                <input type="text" inputmode="numeric" maxlength="10" id="uploadLimit" dir="ltr" autocomplete="off" placeholder="0" aria-describedby="bandwidthHint">
+              </div>
+            </div>
+            <span class="hint" id="bandwidthHint" data-i18n="bandwidthHint">Shared across tabs from the next launch. Leave blank or enter 0 for unlimited. 1024 KiB/s = 1 MiB/s.</span>
+          </div>
           <div class="form-section">
             <div class="section-title" data-i18n="secProxy">3. Proxy Settings (Optional)</div>
 

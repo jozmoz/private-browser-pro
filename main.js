@@ -15,6 +15,7 @@ const os = require('os');
 const path = require('path');
 const tls = require('tls');
 
+const {cleanBandwidth,startRelay} = require('./bandwidth');
 const APP_NAME = 'jozmoz';
 
 if (app && typeof app.setAppUserModelId === 'function' && process.platform === 'win32') {
@@ -1526,6 +1527,7 @@ function loadProfiles() {
     for (const rawItem of parsed) {
       if (!isPlainObject(rawItem)) continue;
       const p = stripProtoKeys(rawItem);
+      if ('bandwidth' in p) p.bandwidth = cleanBandwidth(p.bandwidth);
       if (!isPlainObject(p.fingerprint)) {
         p.fingerprint = generateSmartFingerprint();
         updated = true;
@@ -2185,6 +2187,61 @@ function parseConnectTarget(rawUrl) {
   return { host, port, rawHostPort: `${host}:${port}` };
 }
 
+// A capped profile without an upstream proxy needs a direct route. Validate
+// the resolved IP and connect to that exact IP, without a second DNS lookup.
+async function directAddress(host, port) {
+  const name = host.replace(/^\[|\]$/g, '');
+  if (!isAllowedBridgeTarget(name,port)) throw new Error('BLOCKED');
+  const entries = await dns.promises.lookup(name,{all:true});
+  const valid = entries.filter(({address}) => net.isIP(address) && !isBlockedDestinationHost(address));
+  const selected = valid.find(({family}) => family === 4) || valid[0];
+  if (!selected) throw new Error('BLOCKED');
+  return selected.address;
+}
+
+async function directConnect(target,client,head,track) {
+  let socket;
+  const failed = () => {
+    if (socket) socket.destroy();
+    if (!client.destroyed) client.end('HTTP/1.1 502 Bad Gateway\r\n\r\n');
+  };
+  try {
+    const address = await directAddress(target.host,target.port);
+    if (client.destroyed) return;
+    socket = net.connect(target.port,address);
+    track(socket);
+    socket.once('error',failed);
+    socket.setTimeout(BRIDGE_HANDSHAKE_TIMEOUT_MS,failed);
+    client.once('close',()=>socket.destroy());
+    socket.once('connect',()=>{
+      socket.removeListener('timeout',failed);
+      socket.removeListener('error',failed);
+      socket.on('error',()=>client.destroy());
+      socket.setTimeout(BRIDGE_IDLE_TIMEOUT_MS,()=>socket.destroy());
+      socket.once('close',()=>client.end());
+      client.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+      if (head.length) socket.write(head);
+      client.pipe(socket);
+      socket.pipe(client);
+    });
+  } catch { failed(); }
+}
+
+async function profileBridge(upstream, limits) {
+  const rates = cleanBandwidth(limits);
+  const limited = !!(rates.download || rates.upload);
+  if (!upstream && !limited) return null;
+  const route = await createProxyBridge(upstream);
+  if (!limited) return route;
+  try {
+    const relay = await startRelay(route.port,rates);
+    return {port:relay.port,close(){relay.close();route.close();}};
+  } catch {
+    route.close();
+    throw new Error('BANDWIDTH_UNAVAILABLE');
+  }
+}
+
 function createProxyBridge(upstream) {
   return new Promise((resolve, reject) => {
     const bridgeToken = crypto.randomBytes(24).toString('base64');
@@ -2231,7 +2288,15 @@ function createProxyBridge(upstream) {
           }
           return;
         }
-        if (upstream.type === 'socks5') {
+        if (!upstream) {
+          if (parsed.protocol !== 'http:' || parsed.username || parsed.password) {
+            res.writeHead(400).end();
+            return;
+          }
+          directAddress(parsed.hostname,targetPort).then(host=>{
+            if (!res.destroyed) handleBridgeHttpDirect(req,res,{host,port:targetPort},parsed,track);
+          }).catch(()=>{ if (!res.headersSent && !res.destroyed) res.writeHead(502).end(); });
+        } else if (upstream.type === 'socks5') {
           handleBridgeSocks5Http(req, res, parsed, targetPort, upstream, track);
         } else {
           handleBridgeHttpDirect(req, res, upstream);
@@ -2264,7 +2329,9 @@ function createProxyBridge(upstream) {
           return;
         }
         if (clientSocket.destroyed) return;
-        if (upstream.type === 'socks5') {
+        if (!upstream) {
+          directConnect(target,clientSocket,head,track);
+        } else if (upstream.type === 'socks5') {
           handleBridgeSocks5Connect(target, clientSocket, head, upstream, track);
         } else {
           handleBridgeHttpConnect(target, clientSocket, head, upstream, track);
@@ -2625,7 +2692,7 @@ function handleBridgeHttpConnect(target, clientSocket, head, upstream, track) {
   clientSocket.on('error', () => { try { upstreamSocket.destroy(); } catch { } });
 }
 
-function handleBridgeHttpDirect(req, res, upstream) {
+function handleBridgeHttpDirect(req, res, upstream, direct, track) {
   const headers = Object.assign({}, req.headers);
   delete headers['proxy-authorization'];
   delete headers['Proxy-Authorization'];
@@ -2634,10 +2701,12 @@ function handleBridgeHttpDirect(req, res, upstream) {
     headers['Proxy-Authorization'] = 'Basic ' + Buffer.from(`${upstream.username || ''}:${upstream.password || ''}`).toString('base64');
   }
 
+  if (direct) headers.host = direct.host;
   const opt = {
     host: upstream.host,
     port: upstream.port,
-    path: req.url,
+    ...(direct ? {agent:false} : {}),
+    path: direct ? direct.pathname + direct.search : req.url,
     method: req.method,
     headers: headers,
     timeout: 30000
@@ -2650,6 +2719,7 @@ function handleBridgeHttpDirect(req, res, upstream) {
     proxyRes.pipe(res);
   });
 
+  if (track) proxyReq.once('socket',track);
   proxyReq.on('timeout', () => {
     try { proxyReq.destroy(); } catch { }
     if (!res.headersSent && !res.writableEnded) {
@@ -2692,7 +2762,16 @@ function cleanupLaunch(token) {
   }
 }
 
+const startingProfiles = new Set();
 async function launchProfile(profile) {
+  const id = profile?.id;
+  if (startingProfiles.has(id)) return {ok:false,error:'ALREADY_RUNNING'};
+  startingProfiles.add(id);
+  try { return await launchProfileOnce(profile); }
+  finally { startingProfiles.delete(id); }
+}
+
+async function launchProfileOnce(profile) {
   const browsers = discoverBrowsers();
   const chosenEngine = browsers[0] || null;
   if (!chosenEngine) return { ok: false, error: 'NO_BROWSER' };
@@ -3085,13 +3164,11 @@ chrome.runtime.onInstalled.addListener(applyStagedCookies);
 
   let bridge = null;
 
-  if (hasProxy) {
-    try {
-      bridge = await createProxyBridge(profile.proxy);
-    } catch {
-      if (!isPersistent) safeRmSessionDirAsync(dir);
-      return { ok: false, error: 'PROXY_BRIDGE_FAILED' };
-    }
+  try {
+    bridge = await profileBridge(hasProxy ? profile.proxy : null, profile.bandwidth);
+  } catch (err) {
+    if (!isPersistent) safeRmSessionDirAsync(dir);
+    return { ok: false, error: err.message === 'BANDWIDTH_UNAVAILABLE' ? err.message : 'PROXY_BRIDGE_FAILED' };
   }
 
   const disabledFeatures = [
@@ -4201,6 +4278,7 @@ function importVaultBundleCore(password, bundleInput = {}) {
         proxy: cleanProxy(cleanP.proxy),
         fingerprint: cleanFingerprint(cleanP.fingerprint),
         saveData: cleanP.saveData !== false,
+        bandwidth: cleanBandwidth(cleanP.bandwidth),
         tags: cleanTags(cleanP.tags),
         notes: cleanNotes(cleanP.notes),
         createdAt: Number(cleanP.createdAt) || Date.now(),
@@ -5229,7 +5307,7 @@ if (typeof module !== 'undefined' && module.exports) {
     cleanProxy,
     cleanSavedProxyItem,
     buildStealthScript,
-    createProxyBridge,
+    createProxyBridge, profileBridge, directAddress,
     writeJsonAtomic,
     restoreLatestBackup,
     isBlockedDestinationHost,
@@ -5302,6 +5380,7 @@ if (ipcMain && typeof ipcMain.handle === 'function') {
       proxy: cleanProxy(src.proxy),
       fingerprint: cleanFingerprint(src.fingerprint),
       saveData: src.saveData !== false,
+      bandwidth: cleanBandwidth(src.bandwidth),
       tags: cleanTags(src.tags),
       notes: cleanNotes(src.notes),
       createdAt: Date.now(),
@@ -5339,6 +5418,7 @@ if (ipcMain && typeof ipcMain.handle === 'function') {
     }
     if ('proxy' in src) profiles[idx].proxy = cleanProxy(src.proxy);
     if ('fingerprint' in src) profiles[idx].fingerprint = cleanFingerprint(src.fingerprint);
+    if ('bandwidth' in src) profiles[idx].bandwidth = cleanBandwidth(src.bandwidth);
     if ('saveData' in src) profiles[idx].saveData = src.saveData !== false;
     if ('tags' in src) profiles[idx].tags = cleanTags(src.tags);
     if ('notes' in src) profiles[idx].notes = cleanNotes(src.notes);
@@ -5401,6 +5481,7 @@ if (ipcMain && typeof ipcMain.handle === 'function') {
         dnsProtection: p.fingerprint.dnsProtection !== false
       } : {}),
       saveData: p.saveData !== false,
+      bandwidth: cleanBandwidth(p.bandwidth),
       tags: Array.isArray(p.tags) ? [...p.tags] : [],
       notes: cleanNotes(p.notes),
       createdAt: Date.now(),
