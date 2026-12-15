@@ -7,11 +7,11 @@ const {createWorker} = require('../storage-worker');
 const fixture = require('./fixture');
 
 async function check() {
-  const dir = path.resolve(__dirname,'../dist/rust');
+  const dir = path.resolve(__dirname,process.env.JOZMOZ_BANDWIDTH_BUILD?'../dist/bandwidth':'../dist/rust');
   const resources = path.join(dir,'win-unpacked','resources');
   const archive = path.join(resources,'app.asar');
   const files = asar.listPackage(archive).map(f=>f.replaceAll('\\','/').replace(/^\//,''));
-  for (const name of ['main.js','storage-worker.js','preload.js','renderer.js','styles.css','index.html',
+  for (const name of ['main.js','bandwidth.js','rust-core.js','storage-worker.js','preload.js','renderer.js','styles.css','index.html',
     'assets/newtab.js','assets/newtab.css','assets/newtab.html','assets/theme.css']) {
     assert.ok(files.includes(name),name);
     assert.ok(asar.extractFile(archive,name).equals(fs.readFileSync(path.join(__dirname,'..',name))),name);
@@ -19,6 +19,10 @@ async function check() {
   assert.equal(JSON.parse(asar.extractFile(archive,'package.json')).version,'3.0.2');
   assert.deepEqual(files.filter(f=>/^data\//.test(f) && f!=='data/profiles.seed.json'),[]);
   assert.deepEqual(files.filter(f=>/^(native|target|test|migration)\//.test(f)),[]);
+  for(const item of ['jozmoz.js','jozmoz_bg.wasm']) {
+    assert.ok(fs.readFileSync(path.join(resources,'core',item)).equals(fs.readFileSync(path.join(__dirname,'../target/core',item))));
+  }
+  assert.equal(require(path.join(resources,'core','jozmoz.js')).rate(512),512);
   const workerPath = path.join(resources,'jozmoz-worker.exe');
   assert.ok(fs.readFileSync(workerPath).equals(fs.readFileSync(path.join(__dirname,'../target/release/jozmoz-worker.exe'))));
   const f=fixture();
@@ -29,7 +33,7 @@ async function check() {
     finally {worker.close();}
   } finally {f.close();}
   const outputs=fs.readdirSync(dir).filter(f=>f.endsWith('.exe'));
-  assert.equal(outputs.length,2);
+  assert.equal(outputs.length,process.env.JOZMOZ_BANDWIDTH_BUILD ? 1 : 2);
   for (const name of outputs) {
     const file=path.join(dir,name);
     const header=Buffer.alloc(2);
@@ -42,7 +46,7 @@ async function check() {
   if (process.env.JOZMOZ_7ZA) {
     const {spawnSync} = require('node:child_process');
     for (const name of outputs) {
-      for (const asset of ['app.asar','jozmoz-worker.exe']) {
+      for (const asset of ['app.asar','jozmoz-worker.exe','core\\jozmoz.js','core\\jozmoz_bg.wasm']) {
         const result = spawnSync(process.env.JOZMOZ_7ZA,
           ['x','-so','-bsp0',path.join(dir,name),'resources\\'+asset],
           {windowsHide:true,maxBuffer:4*1024*1024});

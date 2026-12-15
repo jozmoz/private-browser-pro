@@ -1,9 +1,10 @@
 'use strict';
 const {spawn} = require('node:child_process');
+const {core} = require('./rust-core');
 const {binary} = require('./storage-worker');
 
 function cleanBandwidth(raw) {
-  const limit = n => Number.isSafeInteger(n) && n >= 0 && n <= 1048576 ? n : 0;
+  const limit = n => core && typeof n === 'number' ? core.rate(n) : Number.isSafeInteger(n) && n >= 0 && n <= 1048576 ? n : 0;
   return {download:limit(raw?.download),upload:limit(raw?.upload)};
 }
 

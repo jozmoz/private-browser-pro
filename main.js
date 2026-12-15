@@ -15,6 +15,7 @@ const os = require('os');
 const path = require('path');
 const tls = require('tls');
 
+const {core: rust, text: rustText} = require('./rust-core');
 const {cleanBandwidth,startRelay} = require('./bandwidth');
 const APP_NAME = 'jozmoz';
 
@@ -285,6 +286,7 @@ function detectVersionFromDirectory(binPath) {
     const dir = path.dirname(binPath);
     if (!fs.existsSync(dir)) return null;
     const entries = fs.readdirSync(dir);
+    if (rust) return rust.newest(entries.join('\0')) || null;
     const vers = entries.filter((name) => /^\d+\.\d+\.\d+\.\d+$/.test(name));
     if (vers.length > 0) {
       vers.sort(compareDottedVersionsDesc);
@@ -1703,20 +1705,24 @@ function stripProtoKeys(obj) {
 }
 
 function cleanName(raw) {
+  if (rustText(raw)) return String.fromCharCode(...rust.name(raw));
   const n = String(raw || '').replace(/[\x00-\x1f\x7f\r\n]/g, '').trim().slice(0, 60);
   return n || 'Untitled Profile';
 }
 
 function cleanGroup(raw) {
+  if (rustText(raw)) return String.fromCharCode(...rust.group(raw));
   return String(raw || '').replace(/[\x00-\x1f\x7f\r\n]/g, '').trim().slice(0, 40);
 }
 
 function cleanStatus(raw) {
+  if (rustText(raw)) return rust.status(raw);
   const s = String(raw || '').trim().toLowerCase();
   return PROFILE_STATUS_SET.has(s) ? s : 'ready';
 }
 
 function cleanColor(raw) {
+  if (rustText(raw)) return rust.color(raw);
   const c = String(raw || '').trim();
   return HEX_COLOR.test(c) ? c : '#4f8cff';
 }
@@ -1837,7 +1843,7 @@ function cleanProxy(raw) {
   if (!host) return null;
   host = host.replace(/^https?:\/\//i, '').replace(/^socks5?:\/\//i, '').split('/')[0].trim();
   if (!host || host.length > 255 || /\s/.test(host)) return null;
-  if (!/^[A-Za-z0-9.\-_:[\]]+$/.test(host)) return null;
+  if (rust ? !rust.valid_proxy_host(host) : !/^[A-Za-z0-9.\-_:[\]]+$/.test(host)) return null;
   const port = parseInt(String(raw.port || '').trim(), 10);
   if (!Number.isInteger(port) || port < 1 || port > 65535) return null;
   const type = (raw.type === 'socks5') ? 'socks5' : 'http';
@@ -1880,7 +1886,7 @@ function cleanSavedProxyItem(raw) {
 }
 
 function cleanTags(raw) {
-  const sanitizeTag = (t) => String(t || '').replace(/[\x00-\x1f\x7f\r\n]/g, '').trim().slice(0, 30);
+  const sanitizeTag = (t) => rustText(t) ? String.fromCharCode(...rust.field(t,30)) : String(t || '').replace(/[\x00-\x1f\x7f\r\n]/g, '').trim().slice(0, 30);
   if (Array.isArray(raw)) {
     return raw.map(sanitizeTag).filter(Boolean).slice(0, 10);
   }
@@ -1891,6 +1897,7 @@ function cleanTags(raw) {
 }
 
 function cleanNotes(raw) {
+  if (rustText(raw)) return String.fromCharCode(...rust.notes(raw));
   return String(raw || '').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '').trim().slice(0, 2000);
 }
 
@@ -1930,6 +1937,18 @@ function runningSnapshot() {
 }
 
 function snapshotRecords(records) {
+  if (rust) {
+    const ids = Array.from(records, rec=>rec.profileId);
+    if (!ids.length) return {running:[],counts:{}};
+    if (ids.every(isValidProfileId)) {
+      const counts = Object.fromEntries(rust.session_counts(ids.join('\0')).split(',').map(pair=>{
+        const [id,n]=pair.split(':');
+        return [id,Number(n)];
+      }));
+      return {running:Object.keys(counts),counts};
+    }
+    records = ids.map(profileId=>({profileId}));
+  }
   const counts = {};
   for (const rec of records) {
     counts[rec.profileId] = (counts[rec.profileId] || 0) + 1;
@@ -1946,6 +1965,7 @@ function broadcastRunning() {
 }
 
 function isValidProfileId(id) {
+  if (rust && typeof id==='string' && id.length<=128) return rust.valid_id(id);
   return typeof id === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(id);
 }
 
@@ -1987,6 +2007,7 @@ function isSafeExternalUrl(rawUrl) {
 }
 
 function isLocalAddress(addr) {
+  if (rustText(addr)) return rust.loopback(addr);
   if (!addr || typeof addr !== 'string') return false;
   return addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1';
 }
@@ -2101,6 +2122,7 @@ const BRIDGE_HANDSHAKE_TIMEOUT_MS = 15000;
 const BRIDGE_IDLE_TIMEOUT_MS = 300000;
 
 function isAllowedBridgePort(port) {
+  if (rust) return Number.isInteger(port) && port>0 && port<=65535 && rust.bridge_port(port);
   return Number.isInteger(port) && BRIDGE_ALLOWED_PORTS.has(port);
 }
 
@@ -4179,6 +4201,11 @@ function exportVaultBundleCore(password, options = {}) {
 }
 
 function validBundleParameters(envelope, saltLength, ivLength, tagLength) {
+  if (rust) {
+    const n = envelope.iterations;
+    return rustText(envelope.kdf) && [n,saltLength,ivLength,tagLength].every(v=>Number.isInteger(v) && v>=0 && v<=0xffffffff) &&
+      rust.bundle(envelope.kdf,n,saltLength,ivLength,tagLength);
+  }
   return saltLength === 16 && ivLength === 12 && tagLength === 16 &&
     envelope.kdf === 'pbkdf2-sha256' && Number.isInteger(envelope.iterations) &&
     envelope.iterations >= 10000 && envelope.iterations <= 1000000;
@@ -4366,7 +4393,7 @@ function closeStorageWorker() {
 }
 
 async function profileStorageInfo(e, id) {
-  if (process.env.JOZMOZ_RUST_STORAGE !== '1' || process.platform !== 'win32') {
+  if (process.env.JOZMOZ_RUST_STORAGE === '0' || process.platform !== 'win32') {
     return getProfileStorageInfoCore(id);
   }
   if (!isValidProfileId(id)) return { ok: false, error: 'INVALID_ID' };
@@ -5092,6 +5119,7 @@ function redactProfileForApi(p) {
 }
 
 function isAllowedApiHostHeader(hostHeader, port) {
+  if (rustText(hostHeader) && Number.isInteger(port) && port>0 && port<=65535) return rust.api_host(hostHeader,port);
   if (typeof hostHeader !== 'string' || !hostHeader.trim()) return false;
   const h = hostHeader.trim().toLowerCase();
   return h === `127.0.0.1:${port}` || h === `localhost:${port}`;
@@ -5315,7 +5343,7 @@ if (typeof module !== 'undefined' && module.exports) {
     validateBridgeTargetAsync,
     validateExtensionDir,
     getProfileStorageInfoCore,
-    isValidProfileId, cleanName, cleanGroup, cleanTags,
+    isValidProfileId, cleanName, cleanGroup, cleanTags, cleanNotes, cleanStatus, cleanColor, isAllowedBridgePort,
     clearProfileCacheCore,
     parseCookiesInput,
     serializeCookiesOutput,

@@ -75,9 +75,14 @@ mod tests {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub mod bandwidth;
+#[cfg(target_arch = "wasm32")]
+mod bindings;
 pub mod codec;
 pub mod lifecycle;
 pub mod policy;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod recovery;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod storage;

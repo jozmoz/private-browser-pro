@@ -25,6 +25,10 @@
 
 > نسخه‌های قبلی را می‌خواهید؟ [v2.3.3](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.3)، [v2.3.2](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.2)، [v2.3.1](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.1)، [v2.3.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.0)، [v2.2.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.2.0)، [v2.1.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.1.0)، [v2.0.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.0.0) و [v1.0.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v1.0.0) همچنان در دسترس هستند.
 
+### تغییرات این شاخهٔ توسعه
+
+در «ویرایش پروفایل ← شبکه» می‌توانید سرعت دانلود و آپلود را جداگانه تعیین کنید. صفر یا کادر خالی یعنی نامحدود. تنظیمات از اجرای بعدی اعمال می‌شوند. در این شاخه هستهٔ Rust به‌صورت پیش‌فرض فعال است. لینک‌های بالا متعلق به نسخهٔ منتشرشدهٔ قبلی هستند. [راهنمای ساخت و محدودهٔ قابلیت](BANDWIDTH.md)
+
 ### تغییرات نسخه ۳.۰.۲
 
 بخشی از کد محاسبهٔ فضای مصرفی پروفایل‌ها به Rust منتقل شد. برای فعال‌سازی، پیش از اجرا متغیر محیطی `JOZMOZ_RUST_STORAGE=1` را تنظیم کنید. حالت پیش‌فرض JavaScript است. هر دو بستهٔ ویندوز بدون امضای دیجیتال هستند. [جزئیات و نتایج آزمون‌ها](PORTING.md)

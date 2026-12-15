@@ -25,6 +25,10 @@
 
 > Looking for previous builds? [v2.3.3](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.3), [v2.3.2](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.2), [v2.3.1](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.1), [v2.3.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.0), [v2.2.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.2.0), [v2.1.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.1.0), [v2.0.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.0.0) and [v1.0.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v1.0.0) are also available.
 
+### New in this development branch
+
+Use **Edit profile → Network** to limit download and upload independently. The Rust worker and in-process Rust core are now enabled by default in this build. See [build requirements and scope](BANDWIDTH.md). The download links above point to the earlier published version.
+
 ### Rust in v3.0.2
 
 Profile storage reporting now has an optional Rust worker. Set `JOZMOZ_RUST_STORAGE=1` before launch to enable it. JavaScript remains the default. Both Windows packages are unsigned. See [migration measurements and build instructions](PORTING.md).

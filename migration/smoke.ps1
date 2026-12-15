@@ -1,6 +1,7 @@
 # Launch only the unpacked manager in fresh disposable directories.
 $ErrorActionPreference = 'Stop'
-$exe = (Resolve-Path (Join-Path $PSScriptRoot '..\dist\rust\win-unpacked\Private Browser Pro.exe')).Path
+$build = if ($env:JOZMOZ_BANDWIDTH_BUILD) {'bandwidth'} else {'rust'}
+$exe = (Resolve-Path (Join-Path $PSScriptRoot "..\dist\$build\win-unpacked\Private Browser Pro.exe")).Path
 $base = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
 $name = 'jozmoz-smoke-' + [Guid]::NewGuid().ToString('N')
 $dir = Join-Path $base $name
@@ -23,10 +24,10 @@ try {
         Start-Sleep -Milliseconds 500
         if ($manager.HasExited) { throw 'The manager exited before the worker appeared.' }
         $workers = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($manager.Id) AND Name='jozmoz-worker.exe'")
-    } until ($workers.Count -or [DateTime]::UtcNow -ge $deadline)
+    } until (($workers.Count -and $workers[0].ExecutablePath -and $workers[0].CommandLine) -or [DateTime]::UtcNow -ge $deadline)
     if ($workers.Count -ne 1) { throw 'Expected one storage worker.' }
     $worker = $workers[0]
-    if ($worker.ExecutablePath -ne (Join-Path (Split-Path $exe) 'resources\jozmoz-worker.exe')) {throw 'Unexpected binary'}
+    if ($worker.ExecutablePath -ne (Join-Path (Split-Path $exe) 'resources\jozmoz-worker.exe')) {throw "Unexpected binary $($worker.ExecutablePath) for $exe"}
     if (!$worker.CommandLine.Contains((Join-Path $root 'profiles_storage'))) {throw 'Wrong fixture root'}
     if (!(Test-Path -LiteralPath $userData)) { throw 'Missing isolated Electron data' }
     Write-Output 'Unpacked manager launched its packaged worker on the fixture root.'

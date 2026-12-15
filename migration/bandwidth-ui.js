@@ -42,6 +42,8 @@ if(!process.versions.electron){
             await new Promise(r=>setTimeout(r,100));
             const edit=document.querySelector('.profile-card [data-action="edit"]');
             if(edit){
+              const chip=document.querySelector('.profile-card [data-chip="bandwidth"]');
+              if (!chip || chip.hidden || !chip.textContent.includes('KiB/s')) throw Error('No bandwidth details');
               edit.click();
               return [el('downloadLimit').value,el('uploadLimit').value];
             }

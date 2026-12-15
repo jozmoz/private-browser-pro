@@ -2815,6 +2815,16 @@
       }
     }
 
+    var rateChip = card.querySelector('[data-chip="bandwidth"]');
+    if (rateChip && p.bandwidth && (p.bandwidth.download || p.bandwidth.upload)) {
+      rateChip.hidden = false;
+      rateChip.textContent = '↓ ' + (p.bandwidth.download ? toDigits(p.bandwidth.download) : '∞') +
+        '   ↑ ' + (p.bandwidth.upload ? toDigits(p.bandwidth.upload) : '∞') + ' KiB/s';
+      rateChip.title = t('bandwidthTitle');
+      rateChip.setAttribute('aria-label', t('downloadLimit') + ' ' + (p.bandwidth.download || '∞') +
+        ', ' + t('uploadLimit') + ' ' + (p.bandwidth.upload || '∞'));
+    }
+
     var proxyChip = card.querySelector('[data-chip="proxy"]');
     if (proxyChip) {
       if (p.proxy && p.proxy.enabled && p.proxy.host) {
