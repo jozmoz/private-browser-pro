@@ -7,7 +7,7 @@ const {createWorker} = require('../storage-worker');
 const fixture = require('./fixture');
 
 async function check() {
-  const dir = path.resolve(__dirname,process.env.JOZMOZ_BANDWIDTH_BUILD?'../dist/bandwidth':'../dist/rust');
+  const dir = path.resolve(__dirname,process.env.JOZMOZ_BANDWIDTH_BUILD==='network-fix'?'../dist/network-fix':process.env.JOZMOZ_BANDWIDTH_BUILD?'../dist/bandwidth':'../dist/rust');
   const resources = path.join(dir,'win-unpacked','resources');
   const archive = path.join(resources,'app.asar');
   const files = asar.listPackage(archive).map(f=>f.replaceAll('\\','/').replace(/^\//,''));

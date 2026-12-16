@@ -2249,11 +2249,14 @@ async function directConnect(target,client,head,track) {
   } catch { failed(); }
 }
 
-async function profileBridge(upstream, limits) {
+async function profileBridge(upstream, limits, resolveProxy) {
   const rates = cleanBandwidth(limits);
   const limited = !!(rates.download || rates.upload);
   if (!upstream && !limited) return null;
-  const route = await createProxyBridge(upstream);
+  if (!upstream && !resolveProxy && session?.defaultSession) {
+    resolveProxy = url => session.defaultSession.resolveProxy(url);
+  }
+  const route = await createProxyBridge(upstream, resolveProxy);
   if (!limited) return route;
   try {
     const relay = await startRelay(route.port,rates);
@@ -2264,7 +2267,23 @@ async function profileBridge(upstream, limits) {
   }
 }
 
-function createProxyBridge(upstream) {
+// The browser points at our relay, so it can no longer select the Windows
+// proxy itself. Resolve the original destination in the manager's unmodified
+// session. Never trust a proxy address supplied by the client request.
+async function systemRoute(url, resolveProxy) {
+  const answer = await resolveProxy(url);
+  const first = answer.split(';',1)[0].trim();
+  if (first === 'DIRECT') return null;
+  const match = /^(PROXY|HTTP|SOCKS5)\s+(\[[0-9a-f:]+\]|[a-z0-9_.-]+):(\d{1,5})$/i.exec(first);
+  if (!match || +match[3]<1 || +match[3]>65535) throw new Error('UNSUPPORTED_PROXY');
+  return {
+    type:match[1].toUpperCase()==='SOCKS5' ? 'socks5' : 'http',
+    host:match[2].replace(/^\[|\]$/g,''),
+    port:Number(match[3])
+  };
+}
+
+function createProxyBridge(configured, resolveProxy) {
   return new Promise((resolve, reject) => {
     const bridgeToken = crypto.randomBytes(24).toString('base64');
 
@@ -2302,7 +2321,7 @@ function createProxyBridge(upstream) {
         return;
       }
       const targetPort = parseInt(parsed.port, 10) || (parsed.protocol === 'https:' ? 443 : 80);
-      validateBridgeTargetAsync(parsed.hostname, targetPort).then((allowed) => {
+      validateBridgeTargetAsync(parsed.hostname, targetPort).then(async (allowed) => {
         if (!allowed) {
           if (!res.headersSent && !res.writableEnded) {
             res.writeHead(403, { 'Content-Type': 'text/plain' });
@@ -2310,11 +2329,20 @@ function createProxyBridge(upstream) {
           }
           return;
         }
-        if (!upstream) {
-          if (parsed.protocol !== 'http:' || parsed.username || parsed.password) {
-            res.writeHead(400).end();
+        if (!configured && (parsed.protocol !== 'http:' || parsed.username || parsed.password)) {
+          res.writeHead(400).end();
+          return;
+        }
+        let upstream = configured;
+        if (!upstream && resolveProxy) {
+          try { upstream = await systemRoute(parsed.href,resolveProxy); }
+          catch {
+            if (!res.destroyed && !res.headersSent) res.writeHead(502).end();
             return;
           }
+          if (res.destroyed) return;
+        }
+        if (!upstream) {
           directAddress(parsed.hostname,targetPort).then(host=>{
             if (!res.destroyed) handleBridgeHttpDirect(req,res,{host,port:targetPort},parsed,track);
           }).catch(()=>{ if (!res.headersSent && !res.destroyed) res.writeHead(502).end(); });
@@ -2340,7 +2368,7 @@ function createProxyBridge(upstream) {
         } catch { }
         return;
       }
-      validateBridgeTargetAsync(target.host, target.port).then((allowed) => {
+      validateBridgeTargetAsync(target.host, target.port).then(async (allowed) => {
         if (!allowed) {
           try {
             if (!clientSocket.destroyed) {
@@ -2351,6 +2379,15 @@ function createProxyBridge(upstream) {
           return;
         }
         if (clientSocket.destroyed) return;
+        let upstream = configured;
+        if (!upstream && resolveProxy) {
+          try { upstream = await systemRoute('https://'+target.rawHostPort+'/',resolveProxy); }
+          catch {
+            if (!clientSocket.destroyed) clientSocket.end('HTTP/1.1 502 Bad Gateway\r\n\r\n');
+            return;
+          }
+          if (clientSocket.destroyed) return;
+        }
         if (!upstream) {
           directConnect(target,clientSocket,head,track);
         } else if (upstream.type === 'socks5') {

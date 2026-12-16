@@ -1,6 +1,6 @@
 # Launch only the unpacked manager in fresh disposable directories.
 $ErrorActionPreference = 'Stop'
-$build = if ($env:JOZMOZ_BANDWIDTH_BUILD) {'bandwidth'} else {'rust'}
+$build = if ($env:JOZMOZ_BANDWIDTH_BUILD -eq 'network-fix') {'network-fix'} elseif ($env:JOZMOZ_BANDWIDTH_BUILD) {'bandwidth'} else {'rust'}
 $exe = (Resolve-Path (Join-Path $PSScriptRoot "..\dist\$build\win-unpacked\Private Browser Pro.exe")).Path
 $base = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
 $name = 'jozmoz-smoke-' + [Guid]::NewGuid().ToString('N')
