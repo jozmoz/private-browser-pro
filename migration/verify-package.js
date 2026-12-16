@@ -7,8 +7,13 @@ const {createWorker} = require('../storage-worker');
 const fixture = require('./fixture');
 
 async function check() {
-  const dir = path.resolve(__dirname,process.env.JOZMOZ_BANDWIDTH_BUILD==='network-fix'?'../dist/network-fix':process.env.JOZMOZ_BANDWIDTH_BUILD?'../dist/bandwidth':'../dist/'+require('../package.json').version);
+  const dir = process.argv[2] ? path.resolve(process.argv[2]) : path.resolve(__dirname,process.env.JOZMOZ_BANDWIDTH_BUILD==='network-fix'?'../dist/network-fix':process.env.JOZMOZ_BANDWIDTH_BUILD?'../dist/bandwidth':'../dist/'+require('../package.json').version);
   const resources = path.join(dir,'win-unpacked','resources');
+  if (!process.env.JOZMOZ_BANDWIDTH_BUILD) {
+    for (const file of ['chrome.exe','chrome.dll','version.txt','locales/en-US.pak','resources.pak']) {
+      assert.ok(fs.statSync(path.join(resources,'chromium',file)).size,file);
+    }
+  }
   const archive = path.join(resources,'app.asar');
   const files = asar.listPackage(archive).map(f=>f.replaceAll('\\','/').replace(/^\//,''));
   for (const name of ['main.js','bandwidth.js','rust-core.js','storage-worker.js','preload.js','renderer.js','styles.css','index.html',
@@ -42,19 +47,38 @@ async function check() {
     assert.equal(header.toString(),'MZ');
     console.log(name,fs.statSync(file).size);
   }
-  // Compare actual installer payload bytes when the builder's 7za binary is available.
+  // Extract resources once per installer. Compare every engine file, including
+  // the large chrome.dll, without loading it into memory or running the Setup.
   if (process.env.JOZMOZ_7ZA) {
     const {spawnSync} = require('node:child_process');
-    for (const name of outputs) {
-      for (const asset of ['app.asar','jozmoz-worker.exe','core\\jozmoz.js','core\\jozmoz_bg.wasm']) {
-        const result = spawnSync(process.env.JOZMOZ_7ZA,
-          ['x','-so','-bsp0',path.join(dir,name),'resources\\'+asset],
-          {windowsHide:true,maxBuffer:4*1024*1024});
-        assert.ok(result.status === 0 || (result.status === 1 &&
-          result.stderr.toString().includes('data after the end of archive')), result.stderr.toString());
-        assert.ok(result.stdout.equals(fs.readFileSync(path.join(resources,asset))),name+' '+asset);
-        console.log('Embedded bytes match',name,asset);
+    const {createHash} = require('node:crypto');
+    const {pipeline} = require('node:stream/promises');
+    async function fingerprint(file) {
+      const hash = createHash('sha256');
+      await pipeline(fs.createReadStream(file), hash);
+      return hash.digest('hex');
+    }
+    async function inventory(root) {
+      const results = {};
+      for (const file of fs.readdirSync(root, {recursive:true})) {
+        if (fs.statSync(path.join(root,file)).isFile()) {
+          results[file] = await fingerprint(path.join(root,file));
+        }
       }
+      return results;
+    }
+    const expected = await inventory(resources);
+    for (const name of outputs) {
+      const tmp = fixture();
+      try {
+        const result = spawnSync(process.env.JOZMOZ_7ZA,
+          ['x','-y','-bsp0','-o'+tmp.dir,path.join(dir,name),'resources\\*'],
+          {windowsHide:true,encoding:'utf8'});
+        assert.ok(result.status === 0 || (result.status === 1 &&
+          result.stderr.includes('data after the end of archive')), result.stderr);
+        assert.deepEqual(await inventory(path.join(tmp.dir,'resources')), expected, name);
+        console.log('All embedded resources match',name,Object.keys(expected).length);
+      } finally { tmp.close(); }
     }
   }
   console.log('Packaged UI, main, helper, data exclusions, version and storage IPC passed.');

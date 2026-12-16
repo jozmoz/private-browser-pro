@@ -27,6 +27,8 @@
 
 ### What's new in v3.0.3
 
+Both updated Windows downloads include [ungoogled-chromium 159.0.8154.58](https://github.com/ungoogled-software/ungoogled-chromium-windows/releases/tag/159.0.8154.58-1.1). You can open profiles without installing a browser or downloading an engine on first launch. An installed Brave remains preferred. Otherwise jozmoz uses the newer of the bundled engine and an existing Chromium download.
+
 - Set separate download and upload limits under **Edit profile → Network**. Use 0 or leave the field blank for unlimited speed. Restart the profile to apply changes.
 - Limited profiles now respect system proxy settings, fixing HTTP 502 errors. Dedicated profile proxies keep priority.
 - Rust now powers bandwidth shaping, storage reports and selected validation checks by default. Electron still provides the interface.
@@ -105,7 +107,7 @@ Both Windows packages are unsigned. See [build requirements and scope](BANDWIDTH
    npm start
    ```
 
-> **Note:** On first launch, if Chromium is not detected, you can download the portable version directly with a single click from the application header.
+For local development, use the in-app engine download if needed. For Windows x64 packages, run `npm run dist:rust`. The build uses Windows curl.exe and tar.exe to fetch and extract a SHA-256 verified engine. To build without fetching the engine, cache the pinned ZIP in `target/` first. The signed-in user’s browser folders are never used as build inputs.
 
 ---
 
@@ -115,7 +117,7 @@ Both Windows packages are unsigned. See [build requirements and scope](BANDWIDTH
 private-browser-pro/
 ├── data/
 │   ├── profiles.json          # Profile configurations & metadata
-│   └── chromium/              # Portable Chromium binaries (auto-downloaded)
+│   └── chromium/              # Optional engine downloaded within the app
 ├── index.html                 # Main Electron renderer UI
 ├── main.js                    # Electron main process, proxy bridge & browser launcher
 ├── preload.js                 # Secure context bridge IPC

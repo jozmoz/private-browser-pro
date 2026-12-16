@@ -23,6 +23,7 @@
   "author": "",
   "license": "MIT",
   "build": {
+    "afterPack": "migration/bundle-chromium.cjs",
     "appId": "com.jozmoz.privatebrowser",
     "productName": "Private Browser Pro",
     "directories": {
@@ -43,6 +44,7 @@
       ]
     },
     "nsis": {
+      "differentialPackage": false,
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,

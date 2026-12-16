@@ -305,8 +305,9 @@ function detectBinaryVersion(binPath, kind) {
 
   if (!version && kind === 'chromium') {
     try {
-      if (fs.existsSync(CHROMIUM_VERSION_FILE)) {
-        const raw = fs.readFileSync(CHROMIUM_VERSION_FILE, 'utf8').trim();
+      const versionFile = path.join(path.dirname(binPath), 'version.txt');
+      if (!isBraveBinaryPath(binPath) && fs.existsSync(versionFile)) {
+        const raw = fs.readFileSync(versionFile, 'utf8').trim();
         const m = raw.match(/\d+\.\d+\.\d+\.\d+/);
         if (m) version = m[0];
       }
@@ -349,7 +350,7 @@ function detectBrowserBinaryInfo(binPath) {
     fullVersion,
     majorVersion,
     isBrave,
-    isDownloadedChromium: !isBrave
+    isDownloadedChromium: binPath === CHROMIUM_EXE
   };
 }
 
@@ -371,8 +372,15 @@ function discoverBrowsers() {
   for (const bravePath of getBraveBinaryCandidates()) {
     addCandidate(bravePath);
   }
+  if (process.resourcesPath) {
+    addCandidate(path.join(process.resourcesPath, 'chromium', 'chrome.exe'));
+  }
   addCandidate(CHROMIUM_EXE);
-  return results;
+  // Preserve Brave preference and avoid downgrading an existing Chromium profile.
+  return results.sort((a,b) => {
+    if (a.isBrave || b.isBrave) return Number(b.isBrave) - Number(a.isBrave);
+    return compareDottedVersionsDesc(a.fullVersion, b.fullVersion);
+  });
 }
 
 function getActiveEngineVersion() {
@@ -2841,7 +2849,7 @@ async function launchProfileOnce(profile) {
   if (runningSnapshot().counts[profile.id] > 0) return { ok: false, error: 'ALREADY_RUNNING' };
   const bin = chosenEngine.path;
   const jozmozIcon = resolveJozmozIconPath();
-  if (!chosenEngine.isBrave) {
+  if (chosenEngine.isDownloadedChromium) {
     applyIconToChromiumExe(bin);
   }
   const engineInfo = {
