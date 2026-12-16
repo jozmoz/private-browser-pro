@@ -3,7 +3,7 @@
 > **Advanced Anti-Detect Browser Manager & Zero-Data Isolation Engine**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Source version 3.0.2](https://img.shields.io/badge/Source-v3.0.2-green.svg)](package.json)
+[![Source version 3.0.3](https://img.shields.io/badge/Source-v3.0.3-green.svg)](package.json)
 [![Electron](https://img.shields.io/badge/Electron-v45-blueviolet.svg)](https://www.electronjs.org/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20x64%20%2B%20Android-informational.svg)]()
 [![Status](https://img.shields.io/badge/Status-Production%20Ready-success.svg)]()
@@ -15,23 +15,23 @@
 
 ---
 
-## 📥 Download v3.0.2 (Windows 64-bit) — 🛡️ Incremental Rust migration
+## 📥 Download v3.0.3 (Windows 64-bit) — 🛡️ Profile speed limits and system proxy fix
 
 | Package | Type | Direct Download Link |
 | :--- | :--- | :--- |
-| 💿 **Windows Installer (Setup)** | NSIS Setup | [**Download Setup (v3.0.2)**](https://github.com/jozmoz/private-browser-pro/releases/download/v3.0.2/Private.Browser.Pro.Setup.3.0.2.exe) |
-| 🚀 **Standalone Portable** | Portable .exe | [**Download Portable (v3.0.2)**](https://github.com/jozmoz/private-browser-pro/releases/download/v3.0.2/Private.Browser.Pro.3.0.2.portable.exe) |
-| 📦 **GitHub Releases** | All Assets & Notes | [**View Release v3.0.2**](https://github.com/jozmoz/private-browser-pro/releases/tag/v3.0.2) |
+| 💿 **Windows Installer (Setup)** | NSIS Setup | [**Download Setup (v3.0.3)**](https://github.com/jozmoz/private-browser-pro/releases/download/v3.0.3/Private.Browser.Pro.Setup.3.0.3.exe) |
+| 🚀 **Standalone Portable** | Portable .exe | [**Download Portable (v3.0.3)**](https://github.com/jozmoz/private-browser-pro/releases/download/v3.0.3/Private.Browser.Pro.3.0.3.portable.exe) |
+| 📦 **GitHub Releases** | All Assets & Notes | [**View Release v3.0.3**](https://github.com/jozmoz/private-browser-pro/releases/tag/v3.0.3) |
 
-> Looking for previous builds? [v2.3.3](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.3), [v2.3.2](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.2), [v2.3.1](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.1), [v2.3.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.0), [v2.2.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.2.0), [v2.1.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.1.0), [v2.0.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.0.0) and [v1.0.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v1.0.0) are also available.
+> Looking for previous builds? [v3.0.2](https://github.com/jozmoz/private-browser-pro/releases/tag/v3.0.2), [v2.3.3](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.3), [v2.3.2](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.2), [v2.3.1](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.1), [v2.3.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.0), [v2.2.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.2.0), [v2.1.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.1.0), [v2.0.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.0.0) and [v1.0.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v1.0.0) are also available.
 
-### New in this development branch
+### What's new in v3.0.3
 
-Use **Edit profile → Network** to limit download and upload independently. The Rust worker and in-process Rust core are now enabled by default in this build. See [build requirements and scope](BANDWIDTH.md). The download links above point to the earlier published version.
+- Set separate download and upload limits under **Edit profile → Network**. Use 0 or leave the field blank for unlimited speed. Restart the profile to apply changes.
+- Limited profiles now respect system proxy settings, fixing HTTP 502 errors. Dedicated profile proxies keep priority.
+- Rust now powers bandwidth shaping, storage reports and selected validation checks by default. Electron still provides the interface.
 
-### Rust in v3.0.2
-
-Profile storage reporting now has an optional Rust worker. Set `JOZMOZ_RUST_STORAGE=1` before launch to enable it. JavaScript remains the default. Both Windows packages are unsigned. See [migration measurements and build instructions](PORTING.md).
+Both Windows packages are unsigned. See [build requirements and scope](BANDWIDTH.md).
 
 ### ✨ What's New in v3.0.1
 - **Vault Master Password (`scrypt`) & Encrypted Bundles:** Protect all profiles and secrets with a Vault Master Password (`crypto.scrypt` + `crypto.timingSafeEqual`) and export/import portable `.jozmoz` bundles encrypted with `PBKDF2` + `AES-256-GCM`.
@@ -94,7 +94,10 @@ Profile storage reporting now has an optional Rust worker. Set `JOZMOZ_RUST_STOR
 
 2. **Install dependencies:**
    ```bash
-   npm install
+   npm ci
+   rustup target add wasm32-unknown-unknown
+   cargo install wasm-bindgen-cli --version 0.2.130 --locked
+   npm run native
    ```
 
 3. **Start the application:**

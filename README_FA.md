@@ -3,7 +3,7 @@
 > **مدیریت پیشرفته پروفایل‌های ضدتشخیص (Anti-Detect) با ایزولاسیون بدون ردپا (Zero-Data)**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![نسخه کد ۳.۰.۲](https://img.shields.io/badge/Source-v3.0.2-green.svg)](package.json)
+[![نسخه کد ۳.۰.۳](https://img.shields.io/badge/Source-v3.0.3-green.svg)](package.json)
 [![Electron](https://img.shields.io/badge/Electron-v45-blueviolet.svg)](https://www.electronjs.org/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20x64%20%2B%20Android-informational.svg)]()
 [![Status](https://img.shields.io/badge/Status-Production%20Ready-success.svg)]()
@@ -15,23 +15,23 @@
 
 ---
 
-## 📥 لینک‌های مستقیم دانلود نسخه ۳.۰.۲ (ویندوز ۶۴ بیتی) — 🛡️ مهاجرت تدریجی به Rust
+## 📥 لینک‌های مستقیم دانلود نسخه ۳.۰.۳ (ویندوز ۶۴ بیتی) — 🛡️ محدودیت سرعت پروفایل و اصلاح پروکسی سیستم
 
 | نوع پکیج | توضیحات | لینک مستقیم دانلود |
 | :--- | :--- | :--- |
-| 💿 **نسخه نصبی (Setup)** | نصب استاندارد روی ویندوز ۱۰ و ۱۱ | [**دانلود فایل نصبی (Setup v3.0.2)**](https://github.com/jozmoz/private-browser-pro/releases/download/v3.0.2/Private.Browser.Pro.Setup.3.0.2.exe) |
-| 🚀 **نسخه پرتابل (Portable)** | بدون نیاز به نصب (تک‌فایل و قابل حمل) | [**دانلود نسخه پرتابل (Portable v3.0.2)**](https://github.com/jozmoz/private-browser-pro/releases/download/v3.0.2/Private.Browser.Pro.3.0.2.portable.exe) |
-| 📦 **صفحه انتشار ریلیز** | تمامی فایل‌ها و مشخصات نسخه | [**مشاهده انتشار v3.0.2 در گیت‌هاب**](https://github.com/jozmoz/private-browser-pro/releases/tag/v3.0.2) |
+| 💿 **نسخه نصبی (Setup)** | نصب استاندارد روی ویندوز ۱۰ و ۱۱ | [**دانلود فایل نصبی (Setup v3.0.3)**](https://github.com/jozmoz/private-browser-pro/releases/download/v3.0.3/Private.Browser.Pro.Setup.3.0.3.exe) |
+| 🚀 **نسخه پرتابل (Portable)** | بدون نیاز به نصب (تک‌فایل و قابل حمل) | [**دانلود نسخه پرتابل (Portable v3.0.3)**](https://github.com/jozmoz/private-browser-pro/releases/download/v3.0.3/Private.Browser.Pro.3.0.3.portable.exe) |
+| 📦 **صفحه انتشار ریلیز** | تمامی فایل‌ها و مشخصات نسخه | [**مشاهده انتشار v3.0.3 در گیت‌هاب**](https://github.com/jozmoz/private-browser-pro/releases/tag/v3.0.3) |
 
-> نسخه‌های قبلی را می‌خواهید؟ [v2.3.3](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.3)، [v2.3.2](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.2)، [v2.3.1](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.1)، [v2.3.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.0)، [v2.2.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.2.0)، [v2.1.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.1.0)، [v2.0.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.0.0) و [v1.0.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v1.0.0) همچنان در دسترس هستند.
+> نسخه‌های قبلی را می‌خواهید؟ [v3.0.2](https://github.com/jozmoz/private-browser-pro/releases/tag/v3.0.2)، [v2.3.3](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.3)، [v2.3.2](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.2)، [v2.3.1](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.1)، [v2.3.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.0)، [v2.2.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.2.0)، [v2.1.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.1.0)، [v2.0.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.0.0) و [v1.0.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v1.0.0) همچنان در دسترس هستند.
 
-### تغییرات این شاخهٔ توسعه
+### تغییرات نسخه ۳.۰.۳
 
-در «ویرایش پروفایل ← شبکه» می‌توانید سرعت دانلود و آپلود را جداگانه تعیین کنید. صفر یا کادر خالی یعنی نامحدود. تنظیمات از اجرای بعدی اعمال می‌شوند. در این شاخه هستهٔ Rust به‌صورت پیش‌فرض فعال است. لینک‌های بالا متعلق به نسخهٔ منتشرشدهٔ قبلی هستند. [راهنمای ساخت و محدودهٔ قابلیت](BANDWIDTH.md)
+- در «ویرایش پروفایل ← شبکه» سرعت دانلود و آپلود هر پروفایل را جداگانه تنظیم کنید. صفر یا کادر خالی یعنی نامحدود. تنظیمات از اجرای بعدی پروفایل اعمال می‌شوند.
+- خطای ۵۰۲ در پروفایل‌های دارای محدودیت سرعت با پروکسی سیستم برطرف شد. پروکسی اختصاصی پروفایل همچنان اولویت دارد.
+- هستهٔ Rust برای کنترل سرعت، گزارش فضای ذخیره‌سازی و بخشی از اعتبارسنجی‌ها به‌صورت پیش‌فرض فعال است. رابط کاربری همچنان از Electron استفاده می‌کند.
 
-### تغییرات نسخه ۳.۰.۲
-
-بخشی از کد محاسبهٔ فضای مصرفی پروفایل‌ها به Rust منتقل شد. برای فعال‌سازی، پیش از اجرا متغیر محیطی `JOZMOZ_RUST_STORAGE=1` را تنظیم کنید. حالت پیش‌فرض JavaScript است. هر دو بستهٔ ویندوز بدون امضای دیجیتال هستند. [جزئیات و نتایج آزمون‌ها](PORTING.md)
+هر دو فایل ویندوز بدون امضای دیجیتال هستند. [راهنمای ساخت و محدودهٔ قابلیت‌ها](BANDWIDTH.md)
 
 ### ✨ قابلیت‌های جدید نسخه ۳.۰.۱
 - **گاوصندوق امن (Vault) و بسته رمزگذاری‌شده `.jozmoz`:** محافظت از پروفایل‌ها با رمز اصلی (`crypto.scrypt` + `crypto.timingSafeEqual`) و خروجی/ورودی رمزگذاری‌شده (`PBKDF2` + `AES-256-GCM`).
@@ -94,7 +94,10 @@
 
 ۲. **نصب وابستگی‌ها:**
    ```bash
-   npm install
+   npm ci
+   rustup target add wasm32-unknown-unknown
+   cargo install wasm-bindgen-cli --version 0.2.130 --locked
+   npm run native
    ```
 
 ۳. **اجرای برنامه:**

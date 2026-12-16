@@ -1,6 +1,6 @@
-# Windows development build · profile bandwidth
+# Windows v3.0.3 · profile bandwidth
 
-This branch builds the manager with a Rust core and a native Rust worker. The public 3.0.2 packages predate this feature. The build remains local and unsigned. Keep the separate download in a different folder if you want an independent portable data directory.
+The Windows installer and portable builds include a Rust core and a native Rust worker. Both are unsigned. Keep the separate download in a different folder if you want an independent portable data directory.
 
 ## Control
 
@@ -34,13 +34,13 @@ node migration/bandwidth-chromium.js
 npm.cmd run dist:rust
 ```
 
-For the separate portable build use electron-builder with the Windows config, --win portable --x64 --config.directories.output=dist/bandwidth --config.compression=store --publish never after building native. Set JOZMOZ_BANDWIDTH_BUILD=1 for migration/verify-package.js and migration/smoke.ps1. The latter starts an isolated manager. The portable bootstrapper itself was not installed or run against live data.
+The release command writes to dist/3.0.3. Run node migration/verify-package.js and migration/smoke.ps1 against those builds. For the separate portable build use electron-builder with the Windows config, --win portable --x64 --config.directories.output=dist/bandwidth --config.compression=store --publish never after building native. Set JOZMOZ_BANDWIDTH_BUILD=1 for migration/verify-package.js and migration/smoke.ps1. The latter starts an isolated manager. The portable bootstrapper itself was not installed or run against live data.
 
 ## Current migration boundary
 
 The compiled Rust bindings now handle profile fields, ID and proxy host validation, port and loopback checks, bundle header limits, numeric version selection and session summaries. Storage reporting defaults to the Rust worker on Windows. JOZMOZ_RUST_CORE=0 and JOZMOZ_RUST_STORAGE=0 restore the corresponding JS paths. The new speed control needs the native worker. Existing renderer, Electron IPC, browser launch, vault cryptography, backup writes, upstream adapters and MV3 code remain in JS. Android is unchanged. The earlier PORTING.md describes the previous release.
 
-## Measurements on synthetic fixtures
+## Earlier development measurements on synthetic fixtures
 
 - 46 Node tests and 12 Rust tests passed. JS rollback run passed 45 and skipped the Rust comparison.
 - Two concurrent connections transferring 64 KiB total took 1036 ms down and 1038 ms up with 64 KiB/s, versus 161 ms and 163 ms on the simultaneous 512 KiB/s profile.

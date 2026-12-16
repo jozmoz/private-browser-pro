@@ -7,7 +7,7 @@ const {createWorker} = require('../storage-worker');
 const fixture = require('./fixture');
 
 async function check() {
-  const dir = path.resolve(__dirname,process.env.JOZMOZ_BANDWIDTH_BUILD==='network-fix'?'../dist/network-fix':process.env.JOZMOZ_BANDWIDTH_BUILD?'../dist/bandwidth':'../dist/rust');
+  const dir = path.resolve(__dirname,process.env.JOZMOZ_BANDWIDTH_BUILD==='network-fix'?'../dist/network-fix':process.env.JOZMOZ_BANDWIDTH_BUILD?'../dist/bandwidth':'../dist/'+require('../package.json').version);
   const resources = path.join(dir,'win-unpacked','resources');
   const archive = path.join(resources,'app.asar');
   const files = asar.listPackage(archive).map(f=>f.replaceAll('\\','/').replace(/^\//,''));
@@ -16,7 +16,7 @@ async function check() {
     assert.ok(files.includes(name),name);
     assert.ok(asar.extractFile(archive,name).equals(fs.readFileSync(path.join(__dirname,'..',name))),name);
   }
-  assert.equal(JSON.parse(asar.extractFile(archive,'package.json')).version,'3.0.2');
+  assert.equal(JSON.parse(asar.extractFile(archive,'package.json')).version,require('../package.json').version);
   assert.deepEqual(files.filter(f=>/^data\//.test(f) && f!=='data/profiles.seed.json'),[]);
   assert.deepEqual(files.filter(f=>/^(native|target|test|migration)\//.test(f)),[]);
   for(const item of ['jozmoz.js','jozmoz_bg.wasm']) {

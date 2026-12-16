@@ -1,5 +1,5 @@
-const { build } = require('../package.json');
+const { build, version } = require('../package.json');
 module.exports = {
   ...build,
-  directories: { ...build.directories, output: 'dist/rust' }
+  directories: { ...build.directories, output: 'dist/'+version }
 };

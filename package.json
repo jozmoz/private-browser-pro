@@ -1,6 +1,6 @@
 {
   "name": "private-browser-pro",
-  "version": "3.0.2",
+  "version": "3.0.3",
   "description": "Professional Anti-Detect Browser Manager with isolated fingerprint spoofing, zero-data ephemeral sessions, and proxy tunneling.",
   "main": "main.js",
   "scripts": {
