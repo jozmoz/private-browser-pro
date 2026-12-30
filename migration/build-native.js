@@ -7,5 +7,5 @@ function run(file,args){
   if(result.status!==0) process.exit(result.status || 1);
 }
 run('cargo',['build','--locked','--release','--bin','jozmoz-worker']);
-run('cargo',['build','--locked','--release','--target','wasm32-unknown-unknown','--lib']);
+run('cargo',['build','--locked','--release','--package','jozmoz','--target','wasm32-unknown-unknown','--lib']);
 run(tool,['--target','nodejs','--no-typescript','--out-dir','target/core','target/wasm32-unknown-unknown/release/jozmoz.wasm']);

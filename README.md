@@ -1,158 +1,33 @@
-# 🛡️ jozmoz — Private Browser Pro
+# jozmoz | Private Browser Pro 3.1.0
 
-> **Advanced Anti-Detect Browser Manager & Zero-Data Isolation Engine**
+[فارسی](README_FA.md) · [Windows x64 release](https://github.com/jozmoz/private-browser-pro/releases/tag/v3.1.0)
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Source version 3.0.3](https://img.shields.io/badge/Source-v3.0.3-green.svg)](package.json)
-[![Electron](https://img.shields.io/badge/Electron-v45-blueviolet.svg)](https://www.electronjs.org/)
-[![Platform](https://img.shields.io/badge/Platform-Windows%20x64%20%2B%20Android-informational.svg)]()
-[![Status](https://img.shields.io/badge/Status-Production%20Ready-success.svg)]()
-[![Telegram: @jozm0z](https://img.shields.io/badge/Telegram-@jozm0z-2CA5E0?logo=telegram&logoColor=white)](https://t.me/jozm0z)
+Keep work, home and client browsing separate. Each profile has its own browser data, launch pages, download destination and connection settings. Search for a name or group, then choose **Open**. The interface is available in English and Persian.
 
-> 🌐 **Language:** **English** | [🇮🇷 **مشاهده مستندات به زبان فارسی (Persian README)**](README_FA.md)
+[Download Setup](https://github.com/jozmoz/private-browser-pro/releases/download/v3.1.0/Private.Browser.Pro.Setup.3.1.0.exe) · [Download Portable](https://github.com/jozmoz/private-browser-pro/releases/download/v3.1.0/Private.Browser.Pro.3.1.0.portable.exe)
 
-**Private Browser Pro** is a lightweight, ultra-secure desktop application designed to manage isolated browser profiles with dedicated digital identities (anti-detect fingerprinting), zero-data ephemeral browsing sessions, and built-in proxy tunneling with DNS leak prevention.
+Both downloads include ungoogled-chromium for 64-bit Windows. The executables are unsigned. Compare their SHA-256 digests with the release notes.
 
----
+## What's new
 
-## 📥 Download v3.0.3 (Windows 64-bit) — 🛡️ Profile speed limits and system proxy fix
+- **Live dashboard** shows each running profile’s CPU and memory use, transfer rates, daily and monthly traffic. The graph samples every two seconds. Process memory can include shared pages.
+- **Connection control** routes each profile through a local relay. A dedicated proxy failure stops forwarding through that connection. No direct fallback is attempted. This works at the browser proxy level and is not a system firewall or a guarantee of anonymity.
+- **Data caps** limit combined download and upload traffic per profile. Enter MiB for a calendar day or month, and KiB/s for separate speed limits. Zero means unlimited. The relay counts transferred bytes, which may differ from your ISP’s figures. A forced shutdown may conservatively overcount by up to 256 KiB.
+- **Sleep** closes a minimized persistent profile after the selected number of minutes without traffic. Reopen it to request tab restoration. Zero disables sleep. Save unsent work before minimizing.
+- **Desktop shortcuts and downloads** are available from profile settings. Enter a full local path for downloaded files. A portable shortcut points to the original portable executable, so moving the file requires a new shortcut.
+- **Automatic settings backups** retain up to ten encrypted snapshots of profile and proxy settings, protected by the Windows account. They exclude site sessions and downloaded files. Use **Security & backups** to restore a previous snapshot or transfer a password-protected `.jozmoz` bundle.
+- **Engine updates** check the [upstream Windows release](https://github.com/ungoogled-software/ungoogled-chromium-windows/releases) when the unlocked app starts and daily while open. Downloads must match the upstream SHA-256. A verified update becomes available to new sessions. Restart the manager to refresh its own engine. You can disable checks in settings.
 
-| Package | Type | Direct Download Link |
-| :--- | :--- | :--- |
-| 💿 **Windows Installer (Setup)** | NSIS Setup | [**Download Setup (v3.0.3)**](https://github.com/jozmoz/private-browser-pro/releases/download/v3.0.3/Private.Browser.Pro.Setup.3.0.3.exe) |
-| 🚀 **Standalone Portable** | Portable .exe | [**Download Portable (v3.0.3)**](https://github.com/jozmoz/private-browser-pro/releases/download/v3.0.3/Private.Browser.Pro.3.0.3.portable.exe) |
-| 📦 **GitHub Releases** | All Assets & Notes | [**View Release v3.0.3**](https://github.com/jozmoz/private-browser-pro/releases/tag/v3.0.3) |
+## Moving from 3.0.3
 
-> Looking for previous builds? [v3.0.2](https://github.com/jozmoz/private-browser-pro/releases/tag/v3.0.2), [v2.3.3](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.3), [v2.3.2](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.2), [v2.3.1](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.1), [v2.3.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.3.0), [v2.2.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.2.0), [v2.1.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.1.0), [v2.0.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v2.0.0) and [v1.0.0](https://github.com/jozmoz/private-browser-pro/releases/tag/v1.0.0) are also available.
+1. Close running profiles. Export a password-protected settings bundle in the old manager and keep a private backup of your data folder.
+2. Close the old manager. Use the same installation type. The installed app uses `%APPDATA%\Private Browser Pro`. Put the portable executable alongside the existing `data` folder.
+3. Check your profiles and proxy settings before launching. Avoid running both versions against one folder. To roll back, use your original backup or a password-protected export. The older app cannot decode the new local secret format.
 
-### What's new in v3.0.3
+This Windows release uses a Rust application and Rust-rendered UI in an isolated Chromium app window. Chromium renders HTML and CSS. Neither Electron nor custom JavaScript is required at runtime. A detected signed Brave installation remains preferred for profile windows. The bundled engine works on its own. Browser updates do not modify the installed Brave binary.
 
-Both updated Windows downloads include [ungoogled-chromium 159.0.8154.58](https://github.com/ungoogled-software/ungoogled-chromium-windows/releases/tag/159.0.8154.58-1.1). You can open profiles without installing a browser or downloading an engine on first launch. An installed Brave remains preferred. Otherwise jozmoz uses the newer of the bundled engine and an existing Chromium download.
+The legacy injected fingerprint and timezone scripts are excluded. Existing metadata is retained, but profile-specific JavaScript overrides no longer run. Use your actual operating system and timezone for consistent site behavior. Proxy latency depends on the network path. Windows manual proxy settings are supported. Explicit PAC configuration is rejected without a direct fallback. The relay blocks local and private network destinations. Cookie tools only handle user-imported staging files.
 
-- Set separate download and upload limits under **Edit profile → Network**. Use 0 or leave the field blank for unlimited speed. Restart the profile to apply changes.
-- Limited profiles now respect system proxy settings, fixing HTTP 502 errors. Dedicated profile proxies keep priority.
-- Rust now powers bandwidth shaping, storage reports and selected validation checks by default. Electron still provides the interface.
+## Development
 
-Both Windows packages are unsigned. See [build requirements and scope](BANDWIDTH.md).
-
-### ✨ What's New in v3.0.1
-- **Vault Master Password (`scrypt`) & Encrypted Bundles:** Protect all profiles and secrets with a Vault Master Password (`crypto.scrypt` + `crypto.timingSafeEqual`) and export/import portable `.jozmoz` bundles encrypted with `PBKDF2` + `AES-256-GCM`.
-- **Cloudflare Turnstile & Captcha Compatibility:** Native challenge frame pass-through and synchronized client hints for reliable Turnstile, hCaptcha, and reCAPTCHA verification.
-- **Proxy Manager Pro:** Custom proxy naming, multi-format bulk import & validation, latency/ISP checks, and credential-free local loopback tunnel bridge with SSRF protection.
-- **Groups, Tags, Pinned Profiles & Bulk Actions:** Organize profiles into groups, pin favorites, import/export cookies (JSON & Netscape), and run safe cache clean or full per-profile data clear.
-- **Optional Localhost Automation API:** Disabled by default; binds strictly to `127.0.0.1:39145` under `/api/v1/profiles` with Bearer token authentication.
-- **Android Companion Hardening:** Keystore `AES-256-GCM` proxy credential protection, strict URL sanitization, and matching `jozmoz` stealth presets.
-
-### 🔐 Privacy by design
-- **No live data is ever packaged:** the installer/portable build ships only a neutral seed template (`data/profiles.seed.json`); your real profiles and proxy credentials are never embedded in the executable.
-- **Runtime data isolation:** profiles, vault state, audit logs, and sessions are stored locally and excluded from packaging.
-- **Repository protection:** `data/profiles.json`, `data/proxies.json`, `data/vault.json`, `data/audit.json`, `data/api-config.json`, backups, and `*.jozmoz` bundles are gitignored so they can never be committed by accident.
-
----
-
-## 🌟 Key Features
-
-### 1. 🛡️ Advanced Fingerprint & Hardware Spoofing
-- **WebGL & GPU Emulation:** Real-world hardware profiles for NVIDIA (RTX 4090, 4080, 4070, 3080), AMD Radeon (RX 7900 XTX, 6700 XT), Intel Arc, and Apple Silicon.
-- **Canvas & AudioContext Noise:** Injects imperceptible, deterministic noise to prevent cross-site canvas and audio fingerprint hash tracking.
-- **Dynamic Client Hints:** Automatically synchronizes `navigator.userAgentData.brands` and `uaFullVersion` with the User-Agent to avoid bot-flagging mismatches.
-- **Webdriver Masking:** Emulates standard browser behavior with `navigator.webdriver = undefined` and native code introspection.
-- **Cloudflare & Captcha Safe:** Specifically tuned to pass Cloudflare Turnstile, hCaptcha, and reCAPTCHA tests without triggering automated browser blocks.
-
-### 2. 🔒 Storage Isolation & Ephemeral Modes
-- **💾 Persistent Mode:** Stores history, logins, and cookies in an isolated directory (`data/profiles_storage/<id>`).
-- **⚡ Ephemeral Mode (Zero-Data):** Launches temporary sessions that are securely destroyed upon closing the browser window, leaving zero traces on disk.
-- **🧹 Single-Click Wipe:** Easily wipe cache, sessions, or all profiles on demand.
-
-### 3. 🌐 Proxy Tunnel Bridge & Anti-DNS Leak
-- **Transparent Local Proxy Bridge:** Native RFC 1928/1929 SOCKS5 and HTTP proxy bridge with authentication support.
-- **Remote DNS Resolution:** Forces DNS queries to resolve through the proxy server, preventing DNS leaks.
-- **WebRTC Protection:** Disables non-proxied UDP to ensure real IP addresses are never leaked via WebRTC.
-
-### 4. ⚡ Clean End-User jozmoz Engine
-- **Normal User Build:** Powered by a clean, end-user desktop browser engine under `jozmoz` branding.
-- **No Test Banners:** Free from automation watermarks, `kBadFlags` command-line warnings, or telemetry prompts.
-- **Modern Start Page:** Custom dark-mode dashboard with quick shortcuts (Google, YouTube, GitHub, Telegram, ChatGPT) and real-time hardware specs.
-
-### 5. 🌍 Bilingual Interface (English & Persian)
-- Default English interface with seamless one-click toggle to Persian (RTL).
-- Full internationalization across all views, modal forms, status badges, and notifications.
-
----
-
-## 🚀 Getting Started
-
-### Prerequisites
-- [Node.js](https://nodejs.org/) 22.12.0 or newer
-- Windows 10 / 11 (64-bit)
-
-### Installation
-
-1. **Clone the repository:**
-   ```bash
-   git clone https://github.com/jozmoz/private-browser-pro.git
-   cd private-browser-pro
-   ```
-
-2. **Install dependencies:**
-   ```bash
-   npm ci
-   rustup target add wasm32-unknown-unknown
-   cargo install wasm-bindgen-cli --version 0.2.130 --locked
-   npm run native
-   ```
-
-3. **Start the application:**
-   ```bash
-   npm start
-   ```
-
-For local development, use the in-app engine download if needed. For Windows x64 packages, run `npm run dist:rust`. The build uses Windows curl.exe and tar.exe to fetch and extract a SHA-256 verified engine. To build without fetching the engine, cache the pinned ZIP in `target/` first. The signed-in user’s browser folders are never used as build inputs.
-
----
-
-## 📂 Project Structure
-
-```
-private-browser-pro/
-├── data/
-│   ├── profiles.json          # Profile configurations & metadata
-│   └── chromium/              # Optional engine downloaded within the app
-├── index.html                 # Main Electron renderer UI
-├── main.js                    # Electron main process, proxy bridge & browser launcher
-├── preload.js                 # Secure context bridge IPC
-├── renderer.js                # Frontend controller, i18n engine & profile management
-├── styles.css                 # Dark-mode styling, responsive grid & animations
-├── package.json               # Project manifest & scripts
-├── README.md                  # English documentation
-└── README_FA.md               # Persian documentation
-```
-
----
-
-## 💬 Contact Admin & Support
-
-For questions, support, or direct inquiries with the administrator:
-- 📱 **Telegram:** [@jozm0z](https://t.me/jozm0z)
-- 🌐 **Telegram Link:** [https://t.me/jozm0z](https://t.me/jozm0z)
-
----
-
-## ☕ Donation / Support
-
-If you find this project helpful and would like to support its development, you can make a donation via cryptocurrency:
-
-- **Currency:** USDT
-- **Network:** BNB Smart Chain (BEP-20)
-- **Deposit Address:**
-  ```text
-  0x37489CD5817dBC8d4D15B4C6609A577b3481995f
-  ```
-
-Thank you for your support! ❤️
-
----
-
-## 📄 License
-
-This project is licensed under the [MIT License](LICENSE).
+See [Windows build instructions and verification](desktop/README.md). The desktop entry point is [desktop/src/main.rs](desktop/src/main.rs). The original [3.0.3 desktop code](https://github.com/jozmoz/private-browser-pro/tree/d501a0e2fd8c0cfb4cfeed60e80878a7f6f445ed) remains available for rollback and differential testing. The Android companion is separate and unchanged.
